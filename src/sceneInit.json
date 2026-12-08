@@ -1,0 +1,151 @@
+{
+    "scene": {
+        "backgroundBlurriness": 0,
+        "backgroundIntensity": 1,
+        "backgroundUrls": null,
+        "envBackgroundUrls": null,
+        "environmentEnabled": false
+    },
+    "camera": {
+        "fov": 50,
+        "near": 0.1,
+        "far": 100000,
+        "zoom": 1,
+        "layers": 1,
+        "filmOffset": 0,
+        "filmGauge": 35,
+        "position": {
+            "x": 737.9612475873599,
+            "y": 790.9397317253923,
+            "z": 681.3415030449388
+        }
+    },
+    "renderer": {
+        "outputColorSpace": "srgb",
+        "toneMapping": 0,
+        "toneMappingExposure": 1,
+        "shadowMap": {
+            "enabled": false,
+            "type": 1
+        },
+        "color": 0,
+        "opacity": 0,
+        "sortObjects": true,
+        "autoClear": true,
+        "autoClearColor": true,
+        "renderListCompare": [
+            {
+                "name": "stats",
+                "enabled": true
+            },
+            {
+                "name": "controls",
+                "enabled": true
+            },
+            {
+                "name": "scene",
+                "enabled": true
+            },
+            {
+                "name": "css3DRender",
+                "enabled": true
+            },
+            {
+                "name": "css2DRender",
+                "enabled": true
+            }
+        ]
+    },
+    "controls": {
+        "autoRotate": false,
+        "autoRotateSpeed": 2,
+        "enableDamping": true,
+        "dampingFactor": 0.05,
+        "minDistance": 0.01,
+        "maxDistance": 1000000,
+        "maxAzimuthAngle": null,
+        "minAzimuthAngle": null,
+        "maxPolarAngle": 3.141592653589793,
+        "minPolarAngle": 0,
+        "maxTargetRadius": null,
+        "minTargetRadius": 0,
+        "enablePan": true,
+        "panSpeed": 1,
+        "enableRotate": true,
+        "rotateSpeed": 1,
+        "enableZoom": true,
+        "zoomSpeed": 1,
+        "zoomToCursor": false,
+        "target": {
+            "x": -81.82996026729404,
+            "y": -12.395589320870709,
+            "z": 97.83127956929302
+        }
+    },
+    "transformControls": {
+        "mode": "translate",
+        "space": "world",
+        "size": 1,
+        "showX": true,
+        "showY": true,
+        "showZ": true,
+        "translationSnap": null,
+        "rotationSnap": null,
+        "scaleSnap": null
+    },
+    "effectComposer": {
+        "renderWay": "effectComposer",
+        "passes": [
+            {
+                "id": "outlinePass",
+                "enabled": true,
+                "edgeStrength": 3,
+                "edgeGlow": 0,
+                "edgeThickness": 1,
+                "pulsePeriod": 0,
+                "usePatternTexture": false,
+                "visibleEdgeColor": 16449071,
+                "hiddenEdgeColor": 16449071,
+                "overlayMaterial": {
+                    "blending": 5,
+                    "blendEquation": 100,
+                    "blendSrc": 201,
+                    "blendDst": 205
+                }
+            },
+            {
+                "id": "outputPass",
+                "enabled": true
+            }
+        ]
+    },
+    "handler": {
+        "mode": "transform",
+        "openKeyEnable": true,
+        "rightClickMenusEnable": true,
+        "selectChildEnabled": false,
+        "selectChildLevel": 1,
+        "stats": {
+            "showStats": false,
+            "statsMode": 0
+        },
+        "helpers": {
+            "axes": {
+                "showAxes": true,
+                "axesLength": 1000
+            },
+            "grid": {
+                "showGrid": true,
+                "size": 1000,
+                "divisions": 15,
+                "colorCenterLine": 4473924,
+                "colorGrid": 8947848
+            },
+            "box3": {
+                "useBox3": true,
+                "color": 16776960
+            }
+        }
+    },
+    "cores": {}
+}

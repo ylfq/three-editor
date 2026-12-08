@@ -1,0 +1,329 @@
+/* 页面基础 */
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-size: 13px;
+  user-select: none;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+/* 面板滚动条 */
+html {
+  scrollbar-width: none;
+}
+
+::-webkit-scrollbar {
+  display: none;
+}
+
+/* 沿用编辑器原色：深灰黑底、#409eff 强调色 */
+:root,
+html.dark {
+  color-scheme: dark;
+  --panel-background: #171717;
+  --rail-background: #111;
+  --surface-background: #1c1c1c;
+  --surface-hover: #202020;
+  --input-background: #202020;
+  --code-background: #0e0e0e;
+  --panel-border: #2b2b2b;
+  --text-primary: #c9d3e1;
+  --text-secondary: var(--text-primary);
+  --text-muted: var(--text-primary);
+  --accent-color: #409eff;
+  --accent-subtle: color-mix(in srgb, var(--accent-color) 7%, var(--panel-background));
+  --accent-border: var(--accent-color);
+  --danger-color: #f89898;
+  --danger-subtle: #382124;
+
+  --el-color-primary: var(--accent-color);
+  --el-bg-color: var(--panel-background);
+  --el-bg-color-page: var(--rail-background);
+  --el-bg-color-overlay: var(--surface-background);
+  --el-fill-color-blank: var(--input-background);
+  --el-fill-color: var(--surface-background);
+  --el-fill-color-light: var(--surface-hover);
+  --el-fill-color-lighter: var(--surface-hover);
+  --el-fill-color-dark: var(--panel-border);
+  --el-border-color: var(--panel-border);
+  --el-border-color-light: var(--panel-border);
+  --el-border-color-lighter: var(--panel-border);
+  --el-text-color-primary: var(--text-primary);
+  --el-text-color-regular: var(--text-secondary);
+  --el-text-color-secondary: var(--text-muted);
+  --el-text-color-placeholder: var(--text-muted);
+  --el-border-radius-base: 6px;
+  --el-font-size-base: 13px;
+  --el-mask-color: rgb(0 0 0 / 64%);
+  --el-mask-color-extra-light: rgb(0 0 0 / 42%);
+}
+
+/* 控件与滚动条 */
+body {
+  background: var(--rail-background);
+  color: var(--text-primary);
+}
+
+.el-button {
+  --el-fill-color-blank: #141414;
+  --el-border-color: #4c4d4f;
+  --el-font-size-base: 14px;
+  border-radius: 4px;
+  font-weight: 400;
+}
+
+.el-button + .el-button {
+  margin-left: 0;
+}
+
+.el-button .el-icon + span {
+  margin-left: 5px;
+}
+
+button:focus-visible,
+pre:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: -2px;
+}
+
+::selection {
+  background: var(--accent-color);
+  color: #fff;
+}
+
+/* 面板通用：标题、空态与右侧区块（各 Panel 组件共用） */
+.panel-title {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: 52px;
+  margin: 0;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--panel-border);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.empty-state {
+  margin: 0;
+  padding: 20px 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.inspector-section {
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  background: var(--surface-background);
+
+  &:last-child {
+    margin-bottom: 0;
+  }
+}
+
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 20px;
+  margin: 0 0 14px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+
+  .el-icon {
+    color: var(--text-muted);
+    font-size: 14px;
+  }
+}
+
+.section-hint {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 400;
+}
+
+/* SDK 右键菜单：覆盖内联样式，与面板主题统一 */
+div:has(> ul > li.van-rightClick-li-hover) {
+  padding: 2px;
+  box-sizing: border-box;
+  border: 1px solid var(--panel-border) !important;
+  background: var(--panel-background) !important;
+  box-shadow: 0 10px 32px rgb(0 0 0 / 50%);
+  color: var(--text-secondary) !important;
+  font-size: 12px !important;
+}
+
+.van-rightClick-li-hover {
+  border-radius: 1px;
+  transition: background 120ms, color 120ms;
+
+  &:hover {
+    background: var(--accent-subtle) !important;
+    color: var(--accent-color) !important;
+  }
+}
+
+/* Element Plus 弹窗：与页面保持相同的边框、间距和操作色 */
+.el-overlay {
+  background: var(--el-mask-color);
+}
+
+.el-message-box {
+  padding: 20px;
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  background: var(--surface-background);
+  box-shadow: 0 24px 80px rgb(0 0 0 / 45%);
+
+  .el-message-box__header {
+    padding-bottom: 16px;
+  }
+
+  .el-message-box__title {
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .el-message-box__content {
+    padding: 4px 0 12px;
+    line-height: 1.8;
+  }
+
+  .el-message-box__btns {
+    gap: 8px;
+    padding-top: 16px;
+  }
+}
+
+.el-message-box.component-init-dialog {
+  --el-messagebox-width: 460px;
+
+  .el-message-box__message {
+    width: 100%;
+    max-height: 60vh;
+    overflow: auto;
+  }
+
+  .tp-dfwv {
+    position: static;
+    width: 100%;
+  }
+}
+
+/* Tweakpane：组件初始化和物体属性 */
+.tp-rotv {
+  --tp-base-background-color: var(--input-background);
+  --tp-base-border-radius: 6px;
+  --tp-base-font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+  --tp-base-shadow-color: transparent;
+  --tp-blade-border-radius: 4px;
+  --tp-blade-value-width: 58%;
+  --tp-container-unit-size: 26px;
+  --tp-container-unit-spacing: 5px;
+  --tp-container-horizontal-padding: 9px;
+  --tp-container-vertical-padding: 8px;
+  --tp-container-background-color: var(--surface-hover);
+  --tp-container-background-color-hover: #303030;
+  --tp-container-background-color-focus: #303030;
+  --tp-container-background-color-active: #383838;
+  --tp-container-foreground-color: var(--text-secondary);
+  --tp-label-foreground-color: var(--text-secondary);
+  --tp-input-background-color: #303030;
+  --tp-input-background-color-hover: #383838;
+  --tp-input-background-color-focus: #404040;
+  --tp-input-background-color-active: #404040;
+  --tp-input-foreground-color: var(--text-primary);
+  --tp-button-background-color: #303030;
+  --tp-button-background-color-hover: #383838;
+  --tp-button-background-color-focus: #383838;
+  --tp-button-background-color-active: #404040;
+  --tp-button-foreground-color: var(--text-primary);
+  --tp-groove-foreground-color: #505050;
+  --tp-monitor-background-color: var(--code-background);
+  --tp-monitor-foreground-color: var(--text-secondary);
+
+  /* 弹出层（颜色选择器等）：宽度放开到整个面板行，不被值区域 58% 挤压 */
+  .tp-popv {
+    max-width: none;
+  }
+}
+
+/* SDK 浮动面板：覆盖 SDK 的内联外观，保留拖动与尺寸 */
+.vanui-window {
+  border: 1px solid var(--panel-border) !important;
+  border-radius: 9px !important;
+  background: var(--panel-background) !important;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 35%);
+
+  .vanui-window-header {
+    min-height: 34px;
+    padding: 5px 10px !important;
+    border-bottom: 1px solid var(--panel-border);
+    border-radius: 8px 8px 0 0;
+    background: var(--surface-background) !important;
+    color: var(--text-secondary) !important;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+  }
+
+  .vanui-window-cross {
+    border-radius: 4px;
+    color: var(--text-muted);
+
+    &:hover {
+      background: var(--danger-subtle) !important;
+      color: var(--danger-color) !important;
+    }
+  }
+
+  .lil-gui {
+    --background-color: var(--panel-background);
+    --text-color: var(--text-secondary);
+    --title-background-color: var(--surface-background);
+    --title-text-color: var(--text-primary);
+    --widget-color: #303030;
+    --hover-color: #383838;
+    --focus-color: #404040;
+    --number-color: var(--accent-color);
+    --string-color: var(--text-secondary);
+    --font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+    --font-size: 11px;
+    --widget-height: 25px;
+    --widget-border-radius: 4px;
+    --padding: 5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editor-layout *,
+  .vanui-window * {
+    transition: none !important;
+  }
+}
