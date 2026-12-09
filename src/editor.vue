@@ -10,7 +10,9 @@
 
     <!-- 中间：三维画布 -->
     <main ref="viewportDom" class="editor-viewport" aria-label="三维场景" @dblclick="selectSceneObject"
-      @dragover="event => draggedAsset && event.preventDefault()" @drop="dropAsset"></main>
+      @dragover="event => draggedAsset && event.preventDefault()" @drop="dropAsset">
+      <ModelLoad ref="modelLoad" />
+    </main>
 
     <!-- 操作栏：中央 -->
     <ViewportBar ref="viewportBar" :three-editor="editorRef" />
@@ -37,6 +39,7 @@ import LeftPanel from './editor/LeftPanel.vue'
 import RightPanel from './editor/RightPanel.vue'
 import ViewportBar from './editor/ViewportBar.vue'
 import StatusBar from './editor/StatusBar.vue'
+import ModelLoad from './editor/ModelLoad.vue'
 import { createSceneItem, loadAssets } from './editor/assets'
 import { compressImage, getDropPosition } from './utils'
 import { createWithInitParameters } from './editor/properties'
@@ -44,6 +47,7 @@ import { createWithInitParameters } from './editor/properties'
 const viewportDom = ref(null)
 const viewportBar = ref(null)
 const rightPanel = ref(null)
+const modelLoad = ref(null)
 const store = useEditorStore()
 const { editor: editorRef } = storeToRefs(store)
 const SOUREC_CODE = store.sourceCode // [{ type, id, code }]
@@ -105,7 +109,8 @@ const dropAsset = async event => {
       else if (type === 'models') COMPONENT.initParams.url = item.modelUrl
       else if (type === 'geometries') COMPONENT.initParams.geometryType = item.key
 
-      return threeEditor.createComponent(COMPONENT.id)
+      const create = () => threeEditor.createComponent(COMPONENT.id)
+      return type === 'models' ? modelLoad.value.track(item, create) : create()
     })
 
     if (!object || !threeEditor) return

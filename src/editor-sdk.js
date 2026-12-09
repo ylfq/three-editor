@@ -8,6 +8,9 @@ import * as elementPlus from 'element-plus'
 
 const BASE_URL = import.meta.env.BASE_URL
 
+/* draco 路径 */
+ThreeEditor.dracoPath = 'https://z2586300277.github.io/threejs-editor/draco/'
+
 /* 远程组件、效果与脚本中的 import 都从这里解析 */
 ThreeEditor.inject({
 

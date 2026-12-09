@@ -147,5 +147,37 @@
             }
         }
     },
-    "cores": {}
+    "cores": {
+        "light": [
+            {
+                "name": "",
+                "visible": true,
+                "renderOrder": 0,
+                "castShadow": false,
+                "frustumCulled": true,
+                "receiveShadow": false,
+                "position": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                },
+                "rotation": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0,
+                    "order": "XYZ"
+                },
+                "scale": {
+                    "x": 1,
+                    "y": 1,
+                    "z": 1
+                },
+                "layers": 1,
+                "type": "AmbientLight",
+                "color": 16777215,
+                "intensity": 1
+            }
+        ]
+    },
+    "SOUREC_CODE": []
 }

@@ -1,4 +1,4 @@
-const API = 'https://z2586300277.github.io/file-server'
+const API = 'https://z2586300277.github.io/file-server' // 文件资源服务
 
 /* 相对路径补全为线上地址 */
 export const absoluteUrl = path => !path || /^(https?|data):/.test(path) ? path : API + path
@@ -141,7 +141,7 @@ export async function updateScene(id, body) {
 
 export const deleteScene = id => store('delete', id)
 
-/* 资源模块：直接写入 Supabase */
+/* 分享服务 */
 const SUPABASE = 'http://supabase.threehub.cn'
 
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyAgCiAgICAicm9sZSI6ICJhbm9uIiwKICAgICJpc3MiOiAic3VwYWJhc2UtZGVtbyIsCiAgICAiaWF0IjogMTY0MTc2OTIwMCwKICAgICJleHAiOiAxNzk5NTM1NjAwCn0.dc_X5iR_VP_qT0zsiyj_I_OZ2T9FtRU2BBNWN8Bu4GE'
