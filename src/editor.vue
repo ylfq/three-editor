@@ -41,7 +41,7 @@ import ViewportBar from './editor/ViewportBar.vue'
 import StatusBar from './editor/StatusBar.vue'
 import ModelLoad from './editor/ModelLoad.vue'
 import { createSceneItem, loadAssets } from './editor/assets'
-import { compressImage, getDropPosition } from './utils'
+import { compressImage, fitObjectView, getDropPosition } from './utils'
 import { createWithInitParameters } from './editor/properties'
 
 const viewportDom = ref(null)
@@ -115,6 +115,7 @@ const dropAsset = async event => {
 
     if (!object || !threeEditor) return
     if (position) object.position.copy(object.parent.worldToLocal(position))
+    fitObjectView(threeEditor, object)
 
     threeEditor.handler.toSelect(object) // 选中物体
     rightPanel.value?.showProperties(object) // 展示物体属性

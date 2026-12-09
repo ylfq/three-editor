@@ -9,7 +9,7 @@
     "camera": {
         "fov": 50,
         "near": 0.1,
-        "far": 100000,
+        "far": 10000000,
         "zoom": 1,
         "layers": 1,
         "filmOffset": 0,

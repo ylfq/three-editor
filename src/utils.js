@@ -1,4 +1,4 @@
-import { Raycaster, Vector2 } from 'three'
+import { Box3, Raycaster, Vector2, Vector3 } from 'three'
 
 /* 图片压缩：640px 宽度、60KB 目标，先降质量再缩小尺寸 */
 export async function compressImage(dataUrl) {
@@ -65,3 +65,42 @@ function getPointer(DOM, event) {
 
 /* 命中面所用材质可见 */
 const isVisibleHit = ({ object, face }) => (Array.isArray(object.material) ? object.material[face.materialIndex] : object.material)?.visible
+
+/* 物体几乎看不见时，远近只收到刚好能看清 */
+export function fitObjectView(threeEditor, object) {
+
+    const { camera, controls } = threeEditor
+
+    if (!camera || !controls || !object) return
+
+    object.updateWorldMatrix(true, true)
+    camera.updateMatrixWorld()
+
+    const box = new Box3().setFromObject(object)
+
+    if (box.isEmpty()) return
+
+    const center = box.getCenter(new Vector3())
+    const radius = box.getSize(new Vector3()).length() / 2
+    const offset = camera.position.clone().sub(center)
+    const distance = offset.length()
+
+    if (!radius || !distance) return
+
+    const halfFov = camera.fov * Math.PI / 360
+    const half = Math.min(halfFov, Math.atan(Math.tan(halfFov) * camera.aspect))
+    const span = Math.atan(radius / distance) / half
+    const point = center.clone().project(camera)
+    const gap = Math.hypot(Math.max(0, Math.abs(point.x) - 1), Math.max(0, Math.abs(point.y) - 1))
+    const outside = point.z < -1 || point.z > 1 || gap > span
+
+    if (!outside && span >= 0.05 && span <= 2) return
+
+    const limit = value => radius / Math.tan(Math.min(value * half, Math.PI / 2 - 0.05))
+    const next = Math.min(Math.max(distance, limit(1.8)), limit(0.06))
+
+    camera.position.copy(center).add(offset.normalize().multiplyScalar(next))
+    controls.target.copy(center)
+    controls.update()
+
+}
