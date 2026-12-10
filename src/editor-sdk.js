@@ -6,6 +6,8 @@ import * as tweakpane from 'tweakpane'
 import * as vue from 'vue'
 import * as elementPlus from 'element-plus'
 
+export * from 'three-editor-ai-agent'
+
 const BASE_URL = import.meta.env.BASE_URL
 
 /* draco 路径 */

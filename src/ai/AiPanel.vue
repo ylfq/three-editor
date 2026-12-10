@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { cloneMessages, createAiRuntime, createAiSession, imageFiles, loadAiSessions, prepareImage, saveAiSessions, titleFromMessages, useEditorChat, usePaintedMessages } from './chat'
-import { getBrowserChatConfig } from 'three-editor-ai-agent'
+import { getBrowserChatConfig } from '../editor-sdk'
 import { useEditorStore } from '../store'
 
 const props = defineProps({

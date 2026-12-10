@@ -23,7 +23,7 @@
     "postprocessing": "^6.39.4",
     "three": "^0.185.1",
     "three-editor-ai": "^0.0.3",
-    "three-editor-ai-agent": "0.0.3",
+    "three-editor-ai-agent": "0.0.4",
     "tweakpane": "^4.0.5",
     "vue": "^3.5.41",
     "vue-router": "^5.2.0"

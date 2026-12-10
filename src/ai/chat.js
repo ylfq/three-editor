@@ -1,7 +1,5 @@
 import { onBeforeUnmount, shallowRef, watch } from 'vue'
-import { lastAssistantMessageIsCompleteWithToolCalls } from 'ai'
-import { useChat } from '@ai-sdk/vue'
-import { BrowserChatTransport, SYSTEM_PROMPT, executeToolCall, renderMarkdown, createEditorRuntime, createWorkspaceAdapter } from 'three-editor-ai-agent'
+import { renderMarkdown, createEditorRuntime, createWorkspaceAdapter, useEditorChat as useSdkEditorChat } from '../editor-sdk'
 import { useEditorStore } from '../store'
 
 /* 会话 */
@@ -145,68 +143,6 @@ export async function prepareImage(file) {
     return { mediaType: 'image/jpeg', url: canvas.toDataURL('image/jpeg', 0.82), name }
 }
 
-function rewriteImages(input, init, messages) {
-    const url = typeof input === 'string' ? input : input?.url || ''
-
-    if (!init?.body || typeof init.body !== 'string' || !url.includes('/chat/completions')) return init
-
-    try {
-        const payload = JSON.parse(init.body)
-        const users = (messages || []).filter(message => message.role === 'user')
-        let userIndex = 0
-
-        payload.messages = (payload.messages || []).map(message => {
-            if (message.role !== 'user') return message
-
-            const files = (users[userIndex++]?.parts || []).filter(part => part.type === 'file' && typeof part.url === 'string' && part.url.startsWith('data:image/'))
-
-            if (!files.length) return message
-
-            const content = []
-
-            if (message.content) content.push({ type: 'text', text: message.content })
-
-            files.forEach(file => content.push({ type: 'image_url', image_url: { url: file.url } }))
-
-            return { ...message, content }
-        })
-
-        return { ...init, body: JSON.stringify(payload) }
-    }
-
-    catch {
-        return init
-    }
-}
-
-function createImageTransport(options) {
-    const inner = new BrowserChatTransport(options)
-
-    return {
-        async sendMessages(args) {
-            const native = globalThis.fetch
-
-            globalThis.fetch = async (input, init) => {
-                globalThis.fetch = native
-
-                return native(input, rewriteImages(input, init, args.messages))
-            }
-
-            try {
-                return await inner.sendMessages(args)
-            }
-
-            finally {
-                if (globalThis.fetch !== native) globalThis.fetch = native
-            }
-        },
-
-        reconnectToStream() {
-            return inner.reconnectToStream()
-        }
-    }
-}
-
 /* 流式绘制 */
 
 const TOOL_STATUS = {
@@ -322,57 +258,10 @@ export function usePaintedMessages(messages, busy) {
     return painted
 }
 
-/* 聊天 */
-
-function shouldContinueAfterToolOutput(messages) {
-    if (!lastAssistantMessageIsCompleteWithToolCalls({ messages })) return false
-
-    const message = messages[messages.length - 1]
-
-    if (!message || message.role !== 'assistant') return false
-
-    const lastStepStartIndex = message.parts.reduce((lastIndex, part, index) => part.type === 'step-start' ? index : lastIndex, -1)
-    const lastStepParts = message.parts.slice(lastStepStartIndex + 1)
-    const lastToolIndex = lastStepParts.reduce((lastIndex, part, index) => part.type.startsWith('tool-') ? index : lastIndex, -1)
-
-    return lastToolIndex === lastStepParts.length - 1
-}
+/* 聊天交给 SDK：工具循环在浏览器里跑，这里只保留流式节流 */
 
 export function useEditorChat(runtime, options = {}) {
-    const { api, apiKey, baseUrl, model, systemPrompt, transport, onToolCall: onUserToolCall, sendAutomaticallyWhen, ...chatOptions } = options
-
-    void api
-
-    let chat
-
-    const onToolCall = async ({ toolCall }) => {
-        let output
-
-        try {
-            output = await executeToolCall(toolCall, runtime, { signal: runtime.signal })
-        }
-
-        catch (error) {
-            output = {
-                toolCallId: toolCall.toolCallId,
-                toolName: toolCall.toolName,
-                output: { ok: false, error: error instanceof Error ? error.message : String(error) }
-            }
-        }
-
-        void chat.addToolOutput({ tool: toolCall.toolName, toolCallId: toolCall.toolCallId, output: output.output })
-        await onUserToolCall?.({ toolCall })
-    }
-
-    chat = useChat({
-        throttle: 32,
-        ...chatOptions,
-        transport: transport ?? createImageTransport({ apiKey, baseUrl, model, systemPrompt: systemPrompt ?? SYSTEM_PROMPT }),
-        onToolCall,
-        sendAutomaticallyWhen: sendAutomaticallyWhen ?? (({ messages }) => shouldContinueAfterToolOutput(messages))
-    })
-
-    return chat
+    return useSdkEditorChat(runtime, { throttle: 32, ...options })
 }
 
 /* 接到编辑器，源码走 store 里的同一份数组 */
