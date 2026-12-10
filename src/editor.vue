@@ -23,6 +23,8 @@
     <!-- 右侧：场景、设置、动画、事件与脚本 -->
     <RightPanel ref="rightPanel" :environments="assets.environments" :source-code="SOUREC_CODE"
       :three-editor="editorRef" @drop="dropAsset" />
+
+    <AiPanel v-if="editorRef" @change="rightPanel?.syncSettings(), viewportBar?.sync()" />
   </div>
 </template>
 
@@ -43,6 +45,7 @@ import ModelLoad from './editor/ModelLoad.vue'
 import { createSceneItem, loadAssets } from './editor/assets'
 import { compressImage, fitObjectView, getDropPosition } from './utils'
 import { createWithInitParameters } from './editor/properties'
+import AiPanel from './ai/AiPanel.vue'
 
 const viewportDom = ref(null)
 const viewportBar = ref(null)
@@ -53,6 +56,7 @@ const { editor: editorRef } = storeToRefs(store)
 const SOUREC_CODE = store.sourceCode // [{ type, id, code }]
 const assets = store.assets
 let threeEditor = null
+let componentRegisterListener = null
 
 /*  统一提示框 */
 const confirm = (message, title, confirmButtonText, cancelButtonText = '取消') => new Promise(resolve => {
@@ -143,6 +147,29 @@ function updateSourceCode(data = {}) {
   assets['components'].push(...(data.SOUREC_CODE || []).filter(i => i.type === 'component').map(({ id, code }) => ({ key: 'scene-' + id, id, inScene: true, name: id, code, online: false })))
 }
 
+function syncRegisteredComponentAsset(component) {
+  const id = component?.id
+  if (!id || ['light', 'model', 'inner'].includes(id)) return
+  const matches = item => item.key === id || item.id === id || item.module?.id === id
+  const previous = assets.components.find(matches)
+  const next = {
+    ...previous,
+    key: previous?.key || id,
+    id,
+    module: component,
+    inScene: true,
+    name: component.name || id,
+    ...(typeof component.CODE === 'string' ? { code: component.CODE } : {}),
+  }
+  assets.components = [...assets.components.filter(item => !matches(item)), next]
+  const source = typeof component.CODE === 'string' ? component.CODE : null
+  if (!source) return
+  const index = SOUREC_CODE.findIndex(item => item.type === 'component' && item.id === id)
+  const entry = { type: 'component', id, code: source }
+  if (index >= 0) SOUREC_CODE.splice(index, 1, entry)
+  else SOUREC_CODE.push(entry)
+}
+
 /* 打开场景：确认后读取场景数据 */
 const openScene = item => confirm(`切换到「${item.name}」？未保存的修改将丢失。`, '切换场景', '切换场景', '继续编辑').then(
   async () => {
@@ -227,6 +254,9 @@ onMounted(async () => {
   threeEditor = new ThreeEditor(viewportDom.value)
   editorRef.value = threeEditor
 
+  componentRegisterListener = ({ COMPONENT } = {}) => syncRegisteredComponentAsset(COMPONENT)
+  threeEditor.events?.on('component-register', componentRegisterListener)
+
   // 请求加载组件 只需要还原 SOURECE_CODE 的组件
   threeEditor.needRegister(async (type, id, storage) => {
     const code = SOUREC_CODE.find(i => i.type == type && i.id == id)?.code
@@ -252,6 +282,8 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  if (componentRegisterListener) threeEditor?.events?.off('component-register', componentRegisterListener)
+  componentRegisterListener = null
   window.removeEventListener('resize', threeEditor?.resizeSceneRender)
   threeEditor?.destroySceneRender()
   threeEditor = null
@@ -266,8 +298,8 @@ onUnmounted(() => {
   display: grid;
   grid-template:
     "header header header" 56px
-    "assets viewport inspector" minmax(0, 1fr) / 300px minmax(320px, 1fr) 300px;
-  min-width: 924px;
+    "assets viewport inspector" minmax(0, 1fr) / minmax(200px, 300px) minmax(0, 1fr) minmax(200px, 300px);
+  min-width: 0;
   height: 100dvh;
   background: var(--input-background);
 }
@@ -294,5 +326,11 @@ onUnmounted(() => {
 .editor-layout > :deep(.viewport-bar),
 .editor-layout > :deep(.status-bar) {
   grid-area: viewport;
+}
+
+@media (max-width: 1100px) {
+  .editor-layout {
+    grid-template-columns: minmax(160px, 220px) minmax(160px, 1fr) minmax(180px, 240px);
+  }
 }
 </style>
