@@ -21,7 +21,7 @@
     <StatusBar :three-editor="editorRef" />
 
     <!-- 右侧：场景、设置、动画、事件与脚本 -->
-    <RightPanel ref="rightPanel" :environments="assets.environments" :source-code="SOUREC_CODE"
+    <RightPanel ref="rightPanel" :environments="assets.environments" :source-code="SOURCE_CODE"
       :three-editor="editorRef" @drop="dropAsset" />
 
     <AiPanel v-if="editorRef" @change="rightPanel?.syncSettings(), viewportBar?.sync()" />
@@ -56,7 +56,7 @@ const rightPanel = ref(null)
 const modelLoad = ref(null)
 const store = useEditorStore()
 const { editor: editorRef } = storeToRefs(store)
-const SOUREC_CODE = store.sourceCode // [{ type, id, code }]
+const SOURCE_CODE = store.sourceCode // [{ type, id, code }]
 const assets = store.assets
 let threeEditor = null
 let componentRegisterListener = null
@@ -129,7 +129,7 @@ const dropAsset = async event => {
     if (type === 'models') rightPanel.value?.syncAnimation()
   }
 
-  else if (type === 'scripts') SOUREC_CODE.push({ type: 'script', id: item.module.id, code: item.module.CODE })
+  else if (type === 'scripts') SOURCE_CODE.push({ type: 'script', id: item.module.id, code: item.module.CODE })
 }
 
 /* 场景树点击 画布双击：SDK 负责选中，这里同步属性面板 */
@@ -143,11 +143,11 @@ function selectSceneObject(event) {
 /* 场景自带的源码接到左侧原列表，卡片用 scene 标出 */
 function updateSourceCode(data = {}) {
 
-  SOUREC_CODE.splice(0, SOUREC_CODE.length, ...data.SOUREC_CODE || []); // 清空并更新
+  SOURCE_CODE.splice(0, SOURCE_CODE.length, ...data.SOURCE_CODE || []); // 清空并更新
   assets['components'] = assets['components'].filter(item => !item.inScene) // 重置
 
   // 添加场景组件到列表
-  assets['components'].push(...(data.SOUREC_CODE || []).filter(i => i.type === 'component').map(({ id, code }) => ({ key: 'scene-' + id, id, inScene: true, name: id, code, online: false })))
+  assets['components'].push(...(data.SOURCE_CODE || []).filter(i => i.type === 'component').map(({ id, code }) => ({ key: 'scene-' + id, id, inScene: true, name: id, code, online: false })))
 }
 
 function syncRegisteredComponentAsset(component) {
@@ -167,10 +167,10 @@ function syncRegisteredComponentAsset(component) {
   assets.components = [...assets.components.filter(item => !matches(item)), next]
   const source = typeof component.CODE === 'string' ? component.CODE : null
   if (!source) return
-  const index = SOUREC_CODE.findIndex(item => item.type === 'component' && item.id === id)
+  const index = SOURCE_CODE.findIndex(item => item.type === 'component' && item.id === id)
   const entry = { type: 'component', id, code: source }
-  if (index >= 0) SOUREC_CODE.splice(index, 1, entry)
-  else SOUREC_CODE.push(entry)
+  if (index >= 0) SOURCE_CODE.splice(index, 1, entry)
+  else SOURCE_CODE.push(entry)
 }
 
 /* 打开场景：确认后读取场景数据 */
@@ -228,8 +228,8 @@ const saveScene = async () => {
   const arr = []
   Object.keys(sheets.component).forEach(i => arr.push({ id: i, type: 'component', code: sheets.component[i].CODE }))
   Object.keys(sheets.effect).forEach(i => arr.push({ id: i, type: 'effect', code: sheets.effect[i].originInfo.CODE }))
-  arr.push(...SOUREC_CODE.filter(item => item.type === 'script'))
-  storage.SOUREC_CODE = arr
+  arr.push(...SOURCE_CODE.filter(item => item.type === 'script'))
+  storage.SOURCE_CODE = arr
 
   // 截图作为封面
   const blob = await compressImage(threeEditor.getSceneImage(['image/png', 1]))
@@ -267,9 +267,9 @@ onMounted(async () => {
   componentRegisterListener = ({ COMPONENT } = {}) => syncRegisteredComponentAsset(COMPONENT)
   threeEditor.events?.on('component-register', componentRegisterListener)
 
-  // 请求加载组件 只需要还原 SOURECE_CODE 的组件
+  // 请求加载组件 只需要还原 SOURCE_CODE 的组件
   threeEditor.needRegister(async (type, id, storage) => {
-    const code = SOUREC_CODE.find(i => i.type == type && i.id == id)?.code
+    const code = SOURCE_CODE.find(i => i.type == type && i.id == id)?.code
     if (!code) return
     const module = await loadESModule(code, 'code')
     module.CODE = code

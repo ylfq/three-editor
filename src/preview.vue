@@ -15,7 +15,7 @@ onMounted(() => {
     // 还原本地参数
     let EDITOR_CONFIG = localStorage.getItem('EDITOR_CONFIG')
     let sceneParams = EDITOR_CONFIG ? JSON.parse(EDITOR_CONFIG).data : {}
-    const list = sceneParams.SOUREC_CODE || []
+    const list = sceneParams.SOURCE_CODE || []
     const findCode = (type, id) => list.find(item => item.type === type && item.id === id)?.code
 
     threeEditor = new ThreeEditor(viewportDom.value)
