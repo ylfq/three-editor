@@ -22,7 +22,7 @@
     "pinia": "^4.1.0",
     "postprocessing": "^6.39.4",
     "three": "^0.185.1",
-    "three-editor-ai": "^0.0.3",
+    "three-editor-ai": "^0.0.5",
     "three-editor-ai-agent": "0.0.5",
     "tweakpane": "^4.0.5",
     "vue": "^3.5.41",
