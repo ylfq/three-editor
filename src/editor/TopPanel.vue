@@ -5,6 +5,7 @@
       <h1>AI-3D编辑器</h1>
     </div>
     <span class="header-rule" aria-hidden="true" />
+    <p class="scene-name">{{ name }}</p>
     <div class="header-group">
       <button type="button" class="text-button" @click="emit('new-scene')">
         <el-icon :size="15">
@@ -50,6 +51,8 @@
 </template>
 
 <script setup>
+defineProps({ name: String })
+
 const emit = defineEmits(['new-scene', 'reset-scene', 'preview-scene', 'open-panel', 'save-scene', 'clear-cache'])
 </script>
 
@@ -57,6 +60,7 @@ const emit = defineEmits(['new-scene', 'reset-scene', 'preview-scene', 'open-pan
 /* 顶部工具栏 */
 .editor-header {
   grid-area: header;
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -107,6 +111,21 @@ const emit = defineEmits(['new-scene', 'reset-scene', 'preview-scene', 'open-pan
 
 .header-actions {
   margin-left: auto;
+}
+
+.scene-name {
+  position: absolute;
+  left: 50%;
+  max-width: 28%;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 16px;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
 }
 
 /* 次要操作与保存 */

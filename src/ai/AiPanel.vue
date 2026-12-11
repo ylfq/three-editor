@@ -55,7 +55,13 @@ const images = ref([])
 const imageError = ref('')
 const fileInput = ref(null)
 const configForm = reactive({ model: '', apiKey: '', baseUrl: '' })
-const MODEL_OPTIONS = ['deepseek-v4-flash', 'deepseek-flash', 'deepseek-chat', 'deepseek-reasoner']
+const AI_PROVIDERS = [
+    { name: '免登录免费', baseUrl: 'https://api.apiaifree.com/v1', models: ['free-ai'], apiKey: 'free' }, // 公开接口不校验 Key，占位符只为通过 SDK 的非空检查
+    { name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', models: ['deepseek-flash', 'deepseek-v4-flash', 'deepseek-chat', 'deepseek-reasoner'], keyUrl: 'https://platform.deepseek.com/api_keys' },
+    { name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', models: ['gpt-6.2-sol', 'gpt-6-luna', 'gpt-6.2-astra'], keyUrl: 'https://platform.openai.com/api-keys' },
+    { name: '硅基流动', baseUrl: 'https://api.siliconflow.cn/v1', models: ['deepseek-ai/DeepSeek-V4.1-Flash', 'deepseek-ai/DeepSeek-V4-Flash', 'deepseek-ai/DeepSeek-V4-Pro', 'Qwen/Qwen3.8-27B'], keyUrl: 'https://cloud.siliconflow.cn/me/account/ak', apiKey: import.meta.env.VITE_SILICONFLOW_API_KEY?.trim() }, // 内置 Key 打包进前端，任何人都能看到
+    { name: 'Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', models: ['gemini-3.8-flash'], keyUrl: 'https://aistudio.google.com/apikey' }
+]
 const PROMPTS = [
     '生成一个漂亮的鹈鹕骑车场景',
     '生成一个漂亮的会议室场景',
@@ -65,8 +71,42 @@ const PROMPTS = [
     '生成一个漂亮的仓库货架和叉车场景',
     '生成一个漂亮的变电站设备区场景',
     '生成一个漂亮的机房机柜和冷通道场景',
-    '生成一个漂亮的港口集装箱堆场场景'
+    '生成一个漂亮的港口集装箱堆场场景',
+    '生成一个厂区总览，包含厂房、主干道和门岗',
+    '生成一个厂房内部，包含产线和行车',
+    '生成一个园区路网和路灯夜景',
+    '生成一个立体仓库，包含货架、堆垛机和叉车',
+    '生成一个变电站，包含主变、开关柜和围栏',
+    '生成一个数据中心机房，包含机柜和冷通道',
+    '生成一个港口集装箱堆场和岸桥',
+    '生成一条装配生产线，包含工位和传送带',
+    '生成一个化工罐区和管廊',
+    '生成一个锅炉房，包含汽包和蒸汽管道',
+    '生成一个污水处理厂，包含沉淀池和泵房',
+    '生成一个光伏电站，包含组件阵列和逆变器',
+    '生成一个风电场，包含风机和集电线路',
+    '生成一个矿区，包含皮带廊和料仓',
+    '生成一个炼钢车间，包含转炉和行车',
+    '生成一个汽车总装车间和工位',
+    '生成一个冷链仓库，包含月台和冷库门',
+    '生成一个水厂泵房和进出水管',
+    '生成一个燃气门站和调压设备',
+    '生成一个数字孪生园区鸟瞰',
+    '生成一条设备巡检路线，标出关键设备',
+    '生成一个车间能耗监测场景',
+    '生成一个码头，包含船舶、岸桥和堆场',
+    '生成一个机场货运站和停机位',
+    '生成一个轨道交通车辆段',
+    '生成一组园区智慧灯杆和监控点位',
+    '生成一个油气管线阀室',
+    '生成一个水泥厂，包含回转窑和熟料库',
+    '生成一个配电室，包含低压柜和电缆桥架',
+    '生成一个空压站，包含空压机和储气罐',
+    '生成一个冷却塔和循环水系统'
 ]
+const PROMPT_PAGE_SIZE = 10
+const promptPage = ref(0)
+const promptList = computed(() => PROMPTS.slice(promptPage.value * PROMPT_PAGE_SIZE, promptPage.value * PROMPT_PAGE_SIZE + PROMPT_PAGE_SIZE))
 const RESIZE_EDGES = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
 const CONFIG_STORAGE_KEY = 'THREE_EDITOR_AI_CONFIG'
 const DOCK_STORAGE_KEY = 'THREE_EDITOR_AI_DOCK'
@@ -75,6 +115,8 @@ const LEGACY_MODEL_KEY = 'THREE_EDITOR_DEEPSEEK_MODEL'
 const LEGACY_BASE_URL_KEY = 'THREE_EDITOR_DEEPSEEK_BASE_URL'
 const DEFAULT_MODEL = import.meta.env.VITE_DEEPSEEK_MODEL?.trim() || 'deepseek-flash'
 const DEFAULT_BASE_URL = import.meta.env.VITE_DEEPSEEK_BASE_URL?.trim() || 'https://api.deepseek.com/v1'
+const provider = computed(() => AI_PROVIDERS.find(item => item.baseUrl === configForm.baseUrl.trim().replace(/\/$/, '')))
+const modelOptions = computed(() => provider.value?.models || [...new Set(AI_PROVIDERS.flatMap(item => item.models))])
 const sessionList = computed(() => [...sessions.value].sort((a, b) => b.updatedAt - a.updatedAt))
 const liveReasoningKey = computed(() => {
     if (!isBusy.value) return ''
@@ -250,6 +292,14 @@ function usePrompt(text) {
     showPrompts.value = false
 }
 
+function showNextPrompts() {
+    const pages = Math.ceil(PROMPTS.length / PROMPT_PAGE_SIZE)
+
+    if (showPrompts.value) promptPage.value = (promptPage.value + 1) % pages
+
+    showPrompts.value = true
+}
+
 /* 跟着最新一行，和点「回到最新」一样 */
 function locateLatest() {
     const element = list.value
@@ -295,6 +345,8 @@ watch(liveReasoningKey, key => {
 })
 
 function remember() {
+    if (window.__editorClearing) return
+
     const session = sessions.value.find(item => item.id === activeId.value)
 
     if (!session) return
@@ -538,7 +590,8 @@ function saveConfig() {
     localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify({
         model: configForm.model,
         apiKey,
-        baseUrl: configForm.baseUrl
+        baseUrl: configForm.baseUrl,
+        keys: { ...readProviderKeys(), [configForm.baseUrl]: apiKey } // 每个服务地址各存一份 Key，切换服务时取回
     }))
 
     if (apiKey) localStorage.setItem(LEGACY_API_KEY, apiKey)
@@ -546,6 +599,39 @@ function saveConfig() {
 
     localStorage.setItem(LEGACY_MODEL_KEY, configForm.model)
     localStorage.setItem(LEGACY_BASE_URL_KEY, configForm.baseUrl)
+}
+
+function readProviderKeys() {
+    try {
+        return JSON.parse(localStorage.getItem(CONFIG_STORAGE_KEY) || '')?.keys || {}
+    }
+
+    catch {
+        return {}
+    }
+}
+
+function setProvider(baseUrl) {
+    const next = AI_PROVIDERS.find(item => item.baseUrl === baseUrl)
+
+    if (!next) return
+
+    saveConfig()
+
+    configForm.baseUrl = next.baseUrl
+    configForm.model = next.models[0]
+    configForm.apiKey = readProviderKeys()[next.baseUrl] || next.apiKey || ''
+
+    saveConfig()
+}
+
+/* 用户还没填过 Key 时，默认用内置 Key 的免费服务 */
+function setDefaultProvider() {
+    const free = AI_PROVIDERS.find(item => item.apiKey)
+
+    loadConfig()
+
+    if (!configForm.apiKey && free) setProvider(free.baseUrl)
 }
 
 function toggleSettings() {
@@ -606,6 +692,8 @@ watch(isBusy, (busy, previous) => {
 })
 
 onMounted(() => {
+    setDefaultProvider()
+
     const stored = loadAiSessions()
 
     sessions.value = stored.sessions
@@ -721,12 +809,18 @@ onBeforeUnmount(() => {
 
           <div class="ai-config-slot" :class="{ 'is-open': showSettings }" :inert="!showSettings">
             <div class="ai-config" aria-label="AI 配置">
+              <div class="ai-config-provider">
+                <select :value="provider?.baseUrl || ''" aria-label="AI 服务" :tabindex="showSettings ? 0 : -1" @change="setProvider($event.target.value)">
+                  <option v-for="item in AI_PROVIDERS" :key="item.baseUrl" :value="item.baseUrl">{{ item.name }}</option>
+                  <option value="">自定义</option>
+                </select>
+                <a v-if="provider?.keyUrl" :href="provider.keyUrl" target="_blank" rel="noopener" :tabindex="showSettings ? 0 : -1">获取 Key</a>
+              </div>
               <input v-model="configForm.baseUrl" type="url" placeholder="https://api.deepseek.com/v1" autocomplete="url" :tabindex="showSettings ? 0 : -1" @change="saveConfig" />
-              <input v-model="configForm.apiKey" type="password" placeholder="DeepSeek API Key" autocomplete="off" :tabindex="showSettings ? 0 : -1" @change="saveConfig" />
-              <input v-model="configForm.model" list="ai-model-options" placeholder="deepseek-flash" autocomplete="off" :tabindex="showSettings ? 0 : -1" @change="saveConfig" />
-              <datalist id="ai-model-options">
-                <option v-for="modelName in MODEL_OPTIONS" :key="modelName" :value="modelName" />
-              </datalist>
+              <input v-model="configForm.apiKey" type="password" placeholder="API Key" autocomplete="off" :tabindex="showSettings ? 0 : -1" @change="saveConfig" />
+              <el-select v-model="configForm.model" class="ai-model-select" filterable allow-create default-first-option placeholder="模型名称" aria-label="模型名称" popper-class="ai-model-popper" :tabindex="showSettings ? 0 : -1" @change="saveConfig">
+                <el-option v-for="modelName in modelOptions" :key="modelName" :label="modelName" :value="modelName" />
+              </el-select>
             </div>
           </div>
 
@@ -798,7 +892,7 @@ onBeforeUnmount(() => {
               </div>
               <p v-if="imageError" class="ai-submit-error">{{ imageError }}</p>
               <div v-if="showPrompts" class="ai-prompts">
-                <button v-for="item in PROMPTS" :key="item" type="button" @click="usePrompt(item)">{{ item }}</button>
+                <button v-for="item in promptList" :key="item" type="button" @click="usePrompt(item)">{{ item }}</button>
               </div>
               <div class="ai-composer-row">
                 <textarea
@@ -810,7 +904,7 @@ onBeforeUnmount(() => {
                   @compositionstart="composing = true"
                   @compositionend="composing = false"
                 ></textarea>
-                <button type="button" class="ai-icon" :class="{ 'is-on': showPrompts }" title="常用提示" aria-label="常用提示" @click="showPrompts = !showPrompts">
+                <button type="button" class="ai-icon" :class="{ 'is-on': showPrompts }" :title="showPrompts ? '下十条' : '常用提示'" :aria-label="showPrompts ? '下十条' : '常用提示'" @click="showNextPrompts">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5 13.2 8 17 9.2 13.2 10.4 12 14l-1.2-3.6L7 9.2 10.8 8Z" /><path d="M17.5 13.5 18.2 15.4 20 16.1 18.2 16.8 17.5 18.7 16.8 16.8 15 16.1 16.8 15.4Z" /></svg>
                 </button>
                 <button type="button" class="ai-icon" title="粘贴或选择图片" aria-label="选择图片" @click="fileInput?.click()">
@@ -1004,6 +1098,34 @@ input:focus-visible { outline: none; }
   padding: 2px 14px 12px;
 }
 
+.ai-config-provider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ai-config-provider a {
+  flex: none;
+  color: #6aa8ff;
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.ai-model-select {
+  width: 100%;
+}
+
+.ai-model-select :deep(.el-select__wrapper) {
+  min-height: 36px;
+  background: #141414;
+  box-shadow: 0 0 0 1px #333 inset;
+}
+
+:global(.ai-model-popper) {
+  z-index: 4200 !important;
+}
+
+.ai-config select,
 .ai-config input,
 .ai-session-rename {
   width: 100%;
@@ -1288,6 +1410,8 @@ textarea::placeholder { color: #6f747c; }
   display: flex;
   flex-direction: column;
   gap: 2px;
+  max-height: 360px;
+  overflow: auto;
   padding: 6px;
   border: 1px solid #333;
   border-radius: 10px;

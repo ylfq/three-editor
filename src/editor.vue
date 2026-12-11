@@ -1,7 +1,7 @@
 <template>
   <div class="editor-layout">
     <!-- 顶部：新建、重置、预览与保存 -->
-    <TopPanel @new-scene="newScene" @reset-scene="resetScene" @preview-scene="previewScene" @save-scene="saveScene().catch(() => ElMessage.error('保存失败'))"
+    <TopPanel :name="sceneName" @new-scene="newScene" @reset-scene="resetScene" @preview-scene="previewScene" @save-scene="saveScene().catch(() => ElMessage.error('保存失败'))"
       @open-panel="() => threeEditor.openEditorPanel()" @clear-cache="clearCache().catch(() => ElMessage.error('清除失败'))" />
 
     <!-- 左侧：资源分类与列表 -->
@@ -25,6 +25,7 @@
       :three-editor="editorRef" @drop="dropAsset" />
 
     <AiPanel v-if="editorRef" @change="rightPanel?.syncSettings(), viewportBar?.sync()" />
+    <CodePage v-if="codeTarget" />
   </div>
 </template>
 
@@ -46,8 +47,10 @@ import { createSceneItem, loadAssets } from './editor/assets'
 import { compressImage, fitObjectView, getDropPosition } from './utils'
 import { createWithInitParameters } from './editor/properties'
 import AiPanel from './ai/AiPanel.vue'
+import CodePage, { codeTarget } from './code.vue'
 
 const viewportDom = ref(null)
+const sceneName = ref('未命名')
 const viewportBar = ref(null)
 const rightPanel = ref(null)
 const modelLoad = ref(null)
@@ -179,11 +182,12 @@ const openScene = item => confirm(`切换到「${item.name}」？未保存的修
     rightPanel.value?.syncSettings() // 同步配置
     viewportBar.value?.sync()
     localStorage.setItem('EDITOR_CONFIG', JSON.stringify(CONFIG))  //更新本地存储
+    sceneName.value = CONFIG.name || item.name
   }).catch(() => ElMessage.error('场景加载失败'))
 
 /* 重置场景：已保存的场景重新读取，未保存的回到初始场景 */
 const resetScene = async () => {
-  const EDITOR_CONFIG = JSON.parse(localStorage.getItem('EDITOR_CONFIG')) || sceneInit
+  const EDITOR_CONFIG = JSON.parse(localStorage.getItem('EDITOR_CONFIG')) || { data: sceneInit }
   confirm('还原到未编辑时的场景？当前未保存的修改将丢失。', '重置场景', '重置').then(() => {
     updateSourceCode(EDITOR_CONFIG.data)  // 加载场景资源库
     threeEditor.resetEditorStorage(EDITOR_CONFIG.data) // 加载场景参数
@@ -196,7 +200,10 @@ const resetScene = async () => {
 const removeScene = async item => {
   await confirm(`删除场景「${item.name}」？此操作无法恢复。`, '删除场景', '删除')
   await api.deleteScene(item.id)
-  if (JSON.parse(localStorage.getItem('EDITOR_CONFIG'))?.id === item.id) localStorage.removeItem('EDITOR_CONFIG')
+  if (JSON.parse(localStorage.getItem('EDITOR_CONFIG'))?.id === item.id) {
+    localStorage.removeItem('EDITOR_CONFIG')
+    sceneName.value = '未命名'
+  }
   assets.scenes = assets.scenes.filter(scene => scene.id !== item.id)
 }
 
@@ -209,6 +216,7 @@ const newScene = async() => {
   rightPanel.value?.syncSettings() // 同步配置
   viewportBar.value?.sync()
   localStorage.removeItem('EDITOR_CONFIG')
+  sceneName.value = '未命名'
 }
 
 /* 保存场景：读取数据时 SDK 会取消选中，截图不带变换控制器 */
@@ -237,13 +245,15 @@ const saveScene = async () => {
   }
   assets.scenes = [createSceneItem(EDITOR_CONFIG), ...assets.scenes.filter(scene => scene.id !== EDITOR_CONFIG.id)] // 刷新卡片并置顶
   localStorage.setItem('EDITOR_CONFIG', JSON.stringify(EDITOR_CONFIG))
+  sceneName.value = EDITOR_CONFIG.name
   ElMessage.success('已保存场景')
 }
 
-/* 清除缓存：删除本地场景、上传文件与页面记录后刷新 */
+/* 清除缓存：清掉 localStorage 与本地库后刷新 */
 const clearCache = async () => {
-  await confirm('清除全部本地场景、上传文件和页面记录？此操作无法恢复。', '清除缓存', '清除')
+  await confirm('清除本地存储和本地库？此操作无法恢复。', '清除缓存', '清除')
   await api.clearLocalData()
+  window.__editorClearing = true // 刷新前不再把会话写回 localStorage
   location.reload()
 }
 
@@ -270,8 +280,9 @@ onMounted(async () => {
   await loadAssets(threeEditor, assets) // 加载左侧资源
 
   // 还原本地参数
-  let EDITOR_CONFIG = localStorage.getItem('EDITOR_CONFIG')
-  let sceneParams = EDITOR_CONFIG ? JSON.parse(EDITOR_CONFIG).data : sceneInit
+  const savedScene = JSON.parse(localStorage.getItem('EDITOR_CONFIG') || 'null')
+  sceneName.value = savedScene?.name || '未命名'
+  let sceneParams = savedScene?.data || sceneInit
   updateSourceCode(sceneParams) // 加载场景资源库
   threeEditor.setEditorStorage(sceneParams)
 

@@ -44,7 +44,7 @@ const createEnvironmentItem = asset => ({ id: String(asset.id), name: getFileNam
 const createModuleItem = asset => {
     const path = findUrl(asset, /\.js$/i)
     if (!path) return
-    return { key: asset.id, name: getFileName(asset.name), cover: api.absoluteUrl(asset.cover), url: api.absoluteUrl(path), online: !!asset.online }
+    return { key: asset.id, name: getFileName(asset.name), cover: api.absoluteUrl(asset.cover), url: api.absoluteUrl(path), online: !!asset.online, created_at: asset.created_at }
 }
 
 /* 素材卡片：点击复制地址 */

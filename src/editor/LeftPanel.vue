@@ -33,6 +33,9 @@
               <component :is="item.icon || activeCategory.icon" />
             </el-icon>
           </div>
+          <el-icon v-if="['scenes', 'components', 'effects', 'scripts'].includes(activeKey)" class="edit-mark" title="编辑源码" @click.stop="openCode({ kind: activeKey, item })">
+            <EditPen />
+          </el-icon>
           <el-icon v-if="'online' in item" class="scene-mark" :title="item.online ? '线上' : '本地'">
             <component :is="item.online ? 'Cloudy' : 'User'" />
           </el-icon>
@@ -53,6 +56,7 @@
 import { computed, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import * as api from '../api'
+import { openCode } from '../code.vue'
 import { removeAsset, uploadAsset } from './assets'
 
 const { assets } = defineProps({ assets: Object })
@@ -75,10 +79,15 @@ const activeKey = ref(CATEGORIES.some(category => category.key === storedKey) ? 
 watch(activeKey, key => localStorage.setItem('EDITOR_ASSET_TAB', key))
 
 const activeCategory = computed(() => CATEGORIES.find(category => category.key === activeKey.value))
-const items = computed(() => assets[activeKey.value])
+const items = computed(() => {
+  const list = assets[activeKey.value]
+  if (!['components', 'effects', 'scripts'].includes(activeKey.value)) return list
+  const rank = item => item.created_at || (item.inScene ? '\uffff' : '') // 场景里加进来的没有创建时间，排最前
+  return [...list].sort((a, b) => rank(b).localeCompare(rank(a)))
+})
 const canDrag = computed(() => !['scenes', 'files'].includes(activeKey.value)) // 场景点击切换，素材点击复制，其他资源拖入画布
-const MODULE_TYPES = { components: 'component', effects: 'effect', scripts: 'script' }
-const canSubmit = item => MODULE_TYPES[activeKey.value] && item.online === false && (item.code || item.url)
+const MODULE_TYPES = { scenes: 'scene', components: 'component', effects: 'effect', scripts: 'script' }
+const canSubmit = item => MODULE_TYPES[activeKey.value] && item.online === false && (activeKey.value === 'scenes' || item.code || item.url)
 
 /* 可删除：本地场景与上传的本地文件，场景自带组件除外 */
 const canRemove = item => item.online === false && !item.inScene
@@ -134,12 +143,13 @@ async function uploadItems(event) {
   for (const file of files) await uploadAsset(assets, activeKey.value, file).then(() => ElMessage.success(`已上传「${file.name}」`), () => ElMessage.error(`上传失败「${file.name}」`))
 }
 
-/* 个人组件、效果、脚本：确认后分享 */
+/* 个人场景、组件、效果、脚本：确认后分享 */
 async function submitItem(item) {
   const confirmed = await ElMessageBox.confirm(`分享「${item.name}」？`, '分享', { confirmButtonText: '分享', cancelButtonText: '取消' }).catch(() => false)
   if (!confirmed) return
-  const blob = item.code ? Promise.resolve(new Blob([item.code])) : fetch(item.url).then(response => response.ok ? response.blob() : Promise.reject())
-  blob.then(data => api.uploadModule(new File([data], item.name.slice(0, 80) + '.js', { type: 'text/javascript' }), MODULE_TYPES[activeKey.value])).then(() => ElMessage.success(`已分享「${item.name}」`), error => ElMessage.error(error.message || '分享失败'))
+  const scene = activeKey.value === 'scenes'
+  const blob = scene ? getDownloadBlob(item) : item.code ? Promise.resolve(new Blob([item.code])) : fetch(item.url).then(response => response.ok ? response.blob() : Promise.reject())
+  blob.then(data => api.uploadModule(new File([data], item.name.slice(0, 80) + (scene ? '.json' : '.js'), { type: scene ? 'application/json' : 'text/javascript' }), MODULE_TYPES[activeKey.value])).then(() => ElMessage.success(`已分享「${item.name}」`), error => ElMessage.error(error.message || '分享失败'))
 }
 
 /* 右键删除：场景交给页面处理，本地文件确认后删除 */
@@ -305,7 +315,8 @@ function dragItem(event, item) {
     }
 
     .download-mark,
-    .upload-mark {
+    .upload-mark,
+    .edit-mark {
       opacity: 1;
     }
   }
@@ -385,6 +396,22 @@ function dragItem(event, item) {
 .upload-mark {
   right: auto;
   left: 6px;
+}
+
+.edit-mark {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 1;
+  color: var(--text-secondary);
+  font-size: 15px;
+  opacity: 0;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 60%));
+  transition: opacity 150ms, color 150ms;
+
+  &:hover {
+    color: var(--accent-color);
+  }
 }
 
 .download-mark ~ .asset-name,

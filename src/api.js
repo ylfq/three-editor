@@ -70,7 +70,7 @@ export const getAssetList = () => getJson('/editor-assets.json').then(list => li
 /* 本地文件地址保留扩展名，SDK 按扩展名选择加载器 */
 const LOCAL_FILES = new URL('local-files/', location.href).href
 
-const getLocalAsset = ({ id, name, type }) => ({ id, name, type, url: LOCAL_FILES + id, cover: ['image', 'texture'].includes(type) ? LOCAL_FILES + id : '' })
+const getLocalAsset = ({ id, name, type, created_at }) => ({ id, name, type, created_at, url: LOCAL_FILES + id, cover: ['image', 'texture'].includes(type) ? LOCAL_FILES + id : '' })
 
 export const getFileList = () => store('getAll', undefined, 'files').then(files => files.map(getLocalAsset))
 
@@ -87,6 +87,20 @@ export async function createFile(file, type) {
 }
 
 export const deleteFile = id => store('delete', id, 'files')
+
+export async function updateFile(id, text) {
+
+    const record = await store('get', id, 'files')
+
+    if (!record) return null
+
+    record.blob = new Blob([text], { type: /\.js$/i.test(record.id) ? 'text/javascript' : record.blob.type })
+
+    await store('put', record, 'files')
+
+    return record
+
+}
 
 /* 本地场景，最近更新在前 */
 export async function getSceneList() {
@@ -151,15 +165,17 @@ const supabaseHeaders = { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPAB
 /* 先存脚本，再写记录 */
 export async function uploadModule(file, type) {
 
-    if (!/\.js$/i.test(file.name) || file.size > 1024 * 1024) throw new Error('只能分享 1MB 以内的 .js 文件')
+    const ext = type === 'scene' ? 'json' : 'js'
+
+    if (!new RegExp('\\.' + ext + '$', 'i').test(file.name) || file.size > 1024 * 1024) throw new Error(`只能分享 1MB 以内的 .${ext} 文件`)
 
     const id = crypto.randomUUID()
 
-    const uploaded = await fetch(`${SUPABASE}/storage/v1/object/modules/${id}.js`, { method: 'POST', headers: { ...supabaseHeaders, 'Content-Type': 'text/javascript; charset=utf-8' }, body: file })
+    const uploaded = await fetch(`${SUPABASE}/storage/v1/object/modules/${id}.${ext}`, { method: 'POST', headers: { ...supabaseHeaders, 'Content-Type': ext === 'json' ? 'application/json; charset=utf-8' : 'text/javascript; charset=utf-8' }, body: file })
 
     if (!uploaded.ok) throw new Error('分享失败')
 
-    const response = await fetch(SUPABASE + '/rest/v1/modules', { method: 'POST', headers: { ...supabaseHeaders, 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify({ id, name: file.name.replace(/\.js$/i, ''), type, url: `${SUPABASE}/storage/v1/object/public/modules/${id}.js`, cover: null }) })
+    const response = await fetch(SUPABASE + '/rest/v1/modules', { method: 'POST', headers: { ...supabaseHeaders, 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify({ id, name: file.name.replace(/\.(js|json)$/i, ''), type, url: `${SUPABASE}/storage/v1/object/public/modules/${id}.${ext}`, cover: null }) })
 
     const data = await response.json().catch(() => ({}))
 
@@ -169,14 +185,14 @@ export async function uploadModule(file, type) {
 
 }
 
-/* 清除缓存：localStorage 与本地库 */
+/* 清除 localStorage 与本地库 */
 export async function clearLocalData() {
 
     const db = await database
 
     db.close()
 
-    Object.keys(localStorage).filter(key => /^(EDITOR_|threeEditor_)/.test(key)).forEach(key => localStorage.removeItem(key)) // 同域可能部署其他项目，只删编辑器的键
+    localStorage.clear()
 
     return new Promise((resolve, reject) => {
 

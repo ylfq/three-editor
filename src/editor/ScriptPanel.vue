@@ -7,6 +7,9 @@
     <div v-for="(item, index) in scripts" :key="item.id" class="script-item" draggable="true"
       @dragstart="dragIndex = index" @dragend="dragIndex = null" @dragover.prevent @drop.prevent="moveScript(index)">
       <span>{{ scriptName(item.id, item.code) }}</span>
+      <button type="button" title="编辑源码" @click.stop="openCode({ kind: 'scripts', item, sceneScript: true })">
+        <el-icon :size="13"><EditPen /></el-icon>
+      </button>
       <button type="button" @click.stop="run(item.code)">执行</button>
       <button type="button" class="script-remove" title="删除" @click.stop="sourceCode.splice(sourceCode.indexOf(item), 1)">×</button>
     </div>
@@ -16,6 +19,7 @@
 <script setup>
 import { computed } from 'vue'
 import { loadESModule } from '../editor-sdk'
+import { openCode } from '../code.vue'
 
 const { sourceCode, threeEditor } = defineProps({ sourceCode: Array, threeEditor: Object })
 defineEmits(['drop'])
