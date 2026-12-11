@@ -17,8 +17,8 @@
       <pre ref="gutterEl" class="code-gutter">{{ gutter }}</pre>
       <div class="code-editor">
         <pre ref="highlightEl" class="code-highlight" v-html="highlighted"></pre>
-        <textarea v-model="text" spellcheck="false" wrap="off" :readonly="readonly || loading"
-          @scroll="syncScroll" @keydown="onKeydown"></textarea>
+        <textarea ref="areaEl" v-model="text" spellcheck="false" wrap="off" :readonly="readonly || loading"
+          @scroll="syncScroll" @keydown="onKeydown" @pointerdown="placeCaret"></textarea>
       </div>
     </div>
   </section>
@@ -35,7 +35,7 @@ export const closeCode = () => codeTarget.value = null
 </script>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useEditorStore } from './store'
 import { loadESModule } from './editor-sdk'
@@ -49,6 +49,7 @@ const KEYWORDS = new Set('const let var function return if else for while do swi
 const store = useEditorStore()
 const gutterEl = ref(null)
 const highlightEl = ref(null)
+const areaEl = ref(null)
 const text = ref('')
 const saved = ref('')
 const loading = ref(true)
@@ -75,7 +76,8 @@ function escapeHtml(value) {
 }
 
 function highlightCode(code) {
-  if (code.length > 100000) return escapeHtml(code)
+  const endLine = code.endsWith('\n') ? '\n' : ''
+  if (code.length > 100000) return escapeHtml(code) + endLine
   const parts = []
   let plain = ''
   const flush = () => {
@@ -140,13 +142,29 @@ function highlightCode(code) {
     i++
   }
   flush()
-  return parts.join('')
+  return parts.join('') + endLine
 }
 
 watch(text, value => {
   cancelAnimationFrame(highlightFrame)
-  highlightFrame = requestAnimationFrame(() => { highlighted.value = highlightCode(value) })
+  highlightFrame = requestAnimationFrame(() => {
+    highlighted.value = highlightCode(value)
+    nextTick(syncScroll)
+  })
 })
+
+function syncScroll() {
+  const area = areaEl.value
+  if (!area) return
+  if (gutterEl.value) {
+    gutterEl.value.style.paddingBottom = (16 + area.offsetHeight - area.clientHeight) + 'px'
+    gutterEl.value.scrollTop = area.scrollTop
+  }
+  if (!highlightEl.value) return
+  highlightEl.value.style.bottom = (area.offsetHeight - area.clientHeight) + 'px'
+  highlightEl.value.scrollTop = area.scrollTop
+  highlightEl.value.scrollLeft = area.scrollLeft
+}
 
 async function load() {
   const target = codeTarget.value
@@ -170,9 +188,18 @@ async function load() {
       if (codeTarget.value !== target) return
       nextReadonly = !String(item.url).includes('local-files/')
     } else throw new Error('没有源代码')
+    next = next.replace(/\r\n?/g, '\n')
     text.value = next
     readonly.value = nextReadonly
     saved.value = next
+    nextTick(() => requestAnimationFrame(() => {
+      if (codeTarget.value !== target) return
+      const area = areaEl.value
+      if (!area) return
+      area.setSelectionRange(0, 0)
+      area.scrollTop = 0
+      syncScroll()
+    }))
   } catch (error) {
     if (codeTarget.value !== target) return
     readonly.value = true
@@ -294,11 +321,49 @@ async function run() {
   }
 }
 
-function syncScroll(event) {
-  if (gutterEl.value) gutterEl.value.scrollTop = event.target.scrollTop
-  if (!highlightEl.value) return
-  highlightEl.value.scrollTop = event.target.scrollTop
-  highlightEl.value.scrollLeft = event.target.scrollLeft
+function caretOffset(area, event) {
+  const pos = document.caretPositionFromPoint?.(event.clientX, event.clientY)
+  if (pos?.offsetNode === area) return pos.offset
+  const range = document.caretRangeFromPoint?.(event.clientX, event.clientY)
+  if (range?.startContainer === area) return range.startOffset
+}
+
+let stopSelect
+
+function placeCaret(event) {
+  if (event.button !== 0) return
+  const area = event.currentTarget
+  const offset = caretOffset(area, event)
+  if (offset == null) return
+  event.preventDefault()
+  area.focus()
+  if (event.detail >= 2) {
+    const value = area.value
+    let start = offset
+    let end = offset
+    const line = event.detail >= 3
+    while (start > 0 && value[start - 1] !== '\n' && (line || (value[start - 1] !== ' ' && value[start - 1] !== '\t'))) start--
+    while (end < value.length && value[end] !== '\n' && (line || (value[end] !== ' ' && value[end] !== '\t'))) end++
+    area.setSelectionRange(start, end)
+    return
+  }
+  const anchor = event.shiftKey ? (area.selectionDirection === 'backward' ? area.selectionEnd : area.selectionStart) : offset
+  const apply = next => area.setSelectionRange(Math.min(anchor, next), Math.max(anchor, next), anchor <= next ? 'forward' : 'backward')
+  apply(offset)
+  if (event.shiftKey) return
+  stopSelect?.()
+  const move = ev => {
+    const next = caretOffset(area, ev)
+    if (next == null) return
+    apply(next)
+  }
+  stopSelect = () => {
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', stopSelect)
+    stopSelect = undefined
+  }
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', stopSelect)
 }
 
 function onKeydown(event) {
@@ -330,11 +395,16 @@ onMounted(() => {
 })
 onUnmounted(() => {
   cancelAnimationFrame(highlightFrame)
+  stopSelect?.()
   window.removeEventListener('keydown', onWindowKey)
 })
 </script>
 
 <style lang="less" scoped>
+:global(.el-overlay:has(.el-message-box)) {
+  z-index: 5200 !important;
+}
+
 .code-dialog {
   position: fixed;
   z-index: 4100;
@@ -532,25 +602,28 @@ onUnmounted(() => {
 .code-highlight,
 textarea {
   margin: 0;
-  padding: 16px 0;
+  padding: 16px 18px;
   overflow: auto;
+  border: 0;
   font-family: Consolas, "Cascadia Code", monospace;
   font-size: 13px;
-  line-height: 1.65;
+  line-height: 22px;
   tab-size: 2;
+  white-space: pre;
 }
 
 .code-highlight {
   position: absolute;
-  top: 0;
-  right: 10px;
-  bottom: 0;
-  left: 0;
+  inset: 0;
   overflow: hidden;
-  padding: 16px 8px 16px 18px;
   color: #d4d4d4;
-  white-space: pre;
   pointer-events: none;
+
+  :deep(span) {
+    font: inherit;
+    line-height: inherit;
+    pointer-events: none;
+  }
 
   :deep(.tok-keyword) { color: #569cd6; }
   :deep(.tok-string) { color: #ce9178; }
@@ -561,7 +634,7 @@ textarea {
 }
 
 .code-gutter {
-  padding-right: 10px;
+  padding: 16px 10px 16px 0;
   overflow: hidden;
   background: #141414;
   color: #66707c;
@@ -574,17 +647,20 @@ textarea {
   z-index: 1;
   width: 100%;
   height: 100%;
-  padding: 16px 8px 16px 18px;
   overflow-x: auto;
   overflow-y: scroll;
-  border: 0;
   resize: none;
   outline: none;
   background: transparent;
-  color: transparent;
-  white-space: pre;
-  caret-color: #aeafad;
+  color: #d4d4d4;
   -webkit-text-fill-color: transparent;
+  caret-color: #f2f2f2;
+  user-select: text;
+
+  &::selection {
+    background: rgb(38 79 120 / 65%);
+    color: transparent;
+  }
   scrollbar-width: thin;
   scrollbar-color: #4a5562 transparent;
 
@@ -600,10 +676,6 @@ textarea {
 
   &::-webkit-scrollbar-track {
     background: transparent;
-  }
-
-  &::selection {
-    background: color-mix(in srgb, var(--accent-color) 35%, transparent);
   }
 }
 </style>
