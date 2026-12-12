@@ -1,8 +1,8 @@
 <template>
-  <header class="editor-header">
+  <header class="editor-header" title="北京优悦幻光科技有限公司正重承诺：永久开源免费、无任何限制、无需商用授权！">
     <div class="header-brand">
-      <img class="brand-logo" src="/logo.svg" alt="">
-      <h1>AI-3D编辑器</h1>
+      <img class="brand-logo" src="/logo.png" alt="">
+      <h1>AI - 3D编辑器</h1>
     </div>
     <span class="header-rule" aria-hidden="true" />
     <p class="scene-name">{{ name }}</p>
@@ -94,7 +94,7 @@ const emit = defineEmits(['new-scene', 'reset-scene', 'preview-scene', 'open-pan
 .brand-logo {
   display: block;
   width: auto;
-  height: 34px;
+  height: 40px;
 }
 
 .header-rule {

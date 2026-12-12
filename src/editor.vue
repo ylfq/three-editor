@@ -148,6 +148,8 @@ function updateSourceCode(data = {}) {
 
   // 添加场景组件到列表
   assets['components'].push(...(data.SOURCE_CODE || []).filter(i => i.type === 'component').map(({ id, code }) => ({ key: 'scene-' + id, id, inScene: true, name: id, code, online: false })))
+  assets.effects = assets.effects.filter(item => !item.inScene)
+  assets.effects.push(...(data.SOURCE_CODE || []).filter(i => i.type === 'effect').map(({ id, code }) => ({ key: 'scene-' + id, id, inScene: true, name: id, code, online: false })))
 }
 
 function syncRegisteredComponentAsset(component) {

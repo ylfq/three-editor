@@ -272,7 +272,7 @@ onUnmounted(() => propertiesPane?.dispose())
     width: 100%;
     aspect-ratio: 1;
     border: 1px solid var(--panel-border);
-    border-radius: 4px;
+    border-radius: 2px;
     background: var(--input-background);
     object-fit: cover;
   }
