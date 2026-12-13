@@ -4,6 +4,8 @@
 
 - 永久免费、无任何限制、无需商用授权！
 
+- 体验地址 https://ylfq.github.io/three-editor/#/editor
+
 - 企业合作 北京优悦幻光科技有限公司 官网：https://ciyuan3d.com | https://threehub.cn
 
     🐧QQ        |  微信      |
