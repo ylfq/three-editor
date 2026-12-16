@@ -1,6 +1,79 @@
 import { onBeforeUnmount, shallowRef, watch } from 'vue'
 import { renderMarkdown, createEditorRuntime, createWorkspaceAdapter, useEditorChat as useSdkEditorChat } from '../editor-sdk'
+import { prepareSkillMessages, visibleUserText } from './skills'
 import { useEditorStore } from '../store'
+
+/* 推理强度只出现在文档写了离散取值的接口上，选项即请求字段的取值 */
+
+export function reasoningChoices(baseUrl, model) {
+    let host = ''
+
+    try { host = new URL(baseUrl).host }
+    catch { return [] }
+
+    const name = String(model || '')
+
+    if (host === 'api.deepseek.com' && /deepseek-(flash|v4)/i.test(name)) return ['none', 'low', 'high', 'max']
+
+    if (host === 'api.openai.com') return ['none', 'minimal', 'low', 'medium', 'high', 'xhigh']
+
+    if (host === 'generativelanguage.googleapis.com') {
+        if (/gemini-2\.5/i.test(name)) return ['none', 'minimal', 'low', 'medium', 'high']
+
+        if (/gemini-4-(neon|hydrogen)/i.test(name)) return ['minimal', 'low', 'medium', 'high', 'xhigh']
+
+        if (/gemini/i.test(name)) return ['minimal', 'low', 'medium', 'high']
+    }
+
+    if ((host === 'api.siliconflow.cn' || host === 'api.siliconflow.com') && /DeepSeek-V4(?!\.\d)|GLM-5\.2/i.test(name)) return ['high', 'max']
+
+    return []
+}
+
+function readAiEffort() {
+    try {
+        const effort = JSON.parse(localStorage.getItem('THREE_EDITOR_AI_CONFIG') || '')?.effort
+
+        return typeof effort === 'string' ? effort : ''
+    }
+
+    catch {
+        return ''
+    }
+}
+
+function reasoningPatch(url, model, effort) {
+    if (!reasoningChoices(url, model).includes(effort)) return null
+
+    return { reasoning_effort: effort }
+}
+
+if (!globalThis.__editorAiOriginalFetch) globalThis.__editorAiOriginalFetch = globalThis.fetch.bind(globalThis)
+
+const fetch = globalThis.__editorAiOriginalFetch
+
+globalThis.fetch = (input, init) => {
+    const url = typeof input === 'string' ? input : input?.url || ''
+    let next = init
+
+    if (url.includes('/chat/completions') && typeof init?.body === 'string') {
+        try {
+            const body = JSON.parse(init.body)
+            const effort = readAiEffort()
+
+            if (body?.messages) {
+                const messages = prepareSkillMessages(body.messages)
+                const patch = effort ? reasoningPatch(url, body.model, effort) : null
+
+                if (patch || messages !== body.messages) next = { ...init, body: JSON.stringify({ ...body, messages, ...patch }) }
+            }
+        }
+
+        catch { /* 非 JSON 请求保持原样 */ }
+    }
+
+    return fetch.call(globalThis, input, next)
+}
 
 /* 会话 */
 
@@ -68,9 +141,24 @@ export function saveAiSessions(activeId, sessions) {
     }
 }
 
+function plainParts(message) {
+    if (message?.role !== 'user' || !Array.isArray(message.parts)) return message
+
+    return {
+        ...message,
+        parts: message.parts.map(part => {
+            if (part?.type !== 'text' || typeof part.text !== 'string') return part
+
+            const text = visibleUserText(part.text)
+
+            return text === part.text ? part : { ...part, text }
+        })
+    }
+}
+
 export function cloneMessages(messages) {
     try {
-        return JSON.parse(JSON.stringify(messages || []))
+        return JSON.parse(JSON.stringify(messages || [])).map(plainParts)
     }
 
     catch {
@@ -78,14 +166,21 @@ export function cloneMessages(messages) {
     }
 }
 
+function clipTitle(text) {
+    const value = String(text || '').replace(/\s+/g, ' ').trim()
+
+    if (!value) return '新会话'
+
+    return value.length > 18 ? `${value.slice(0, 18)}…` : value
+}
+
 export function titleFromMessages(messages, current) {
-    if (current && current !== '新会话') return current
+    const raw = messages.find(item => item.role === 'user')?.parts?.find(part => part.type === 'text')?.text || ''
+    const title = clipTitle(visibleUserText(raw))
 
-    const text = messages.find(item => item.role === 'user')?.parts?.find(part => part.type === 'text')?.text?.replace(/\s+/g, ' ').trim()
+    if (current && current !== '新会话' && current !== clipTitle(raw)) return current
 
-    if (!text) return '新会话'
-
-    return text.length > 18 ? `${text.slice(0, 18)}…` : text
+    return title
 }
 
 /* 图片 */
@@ -192,7 +287,9 @@ function buildPainted(message, live, sign, prev) {
         if (part.type === 'text' || part.type === 'reasoning') {
             if (!part.text) return
 
-            parts.push({ key: String(index), type: part.type, text: part.text, html: live ? '' : markdown(part.text), toolName: '', status: '', input: '', output: '' })
+            const text = message.role === 'user' && part.type === 'text' ? visibleUserText(part.text) : part.text
+
+            parts.push({ key: String(index), type: part.type, text, html: live ? '' : markdown(text), toolName: '', status: '', input: '', output: '' })
 
             return
         }

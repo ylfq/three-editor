@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { cloneMessages, createAiRuntime, createAiSession, imageFiles, loadAiSessions, prepareImage, saveAiSessions, titleFromMessages, useEditorChat, usePaintedMessages } from './chat'
+import { cloneMessages, createAiRuntime, createAiSession, imageFiles, loadAiSessions, prepareImage, reasoningChoices, saveAiSessions, titleFromMessages, useEditorChat, usePaintedMessages } from './chat'
+import { addSkillFiles, readSkillIds, removeSkill, saveSkillIds, skills, visibleUserText } from './skills'
 import { getBrowserChatConfig } from '../editor-sdk'
 import { useEditorStore } from '../store'
 
@@ -45,6 +46,8 @@ const openTools = ref(new Set())
 const showSettings = ref(false)
 const showPrompts = ref(false)
 const showSessions = ref(false)
+const showSkills = ref(false)
+const skillOver = ref(false)
 const sessions = ref([])
 const activeId = ref('')
 const pendingDeleteId = ref('')
@@ -54,7 +57,16 @@ const copiedId = ref('')
 const images = ref([])
 const imageError = ref('')
 const fileInput = ref(null)
-const configForm = reactive({ model: '', apiKey: '', baseUrl: '' })
+const skillInput = ref(null)
+const skillIds = ref(readSkillIds())
+const pickedSkills = computed(() => skills.value.filter(skill => skillIds.value.includes(skill.id)))
+watch(skillIds, saveSkillIds)
+watch(skills, list => {
+    const next = skillIds.value.filter(id => list.some(skill => skill.id === id))
+
+    if (next.length !== skillIds.value.length) skillIds.value = next
+}, { immediate: true })
+const configForm = reactive({ model: '', apiKey: '', baseUrl: '', effort: '' })
 const AI_PROVIDERS = [
     { name: '免登录免费', baseUrl: 'https://api.apiaifree.com/v1', models: ['free-ai'], apiKey: 'free' }, // 公开接口不校验 Key，占位符只为通过 SDK 的非空检查
     { name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', models: ['deepseek-flash', 'deepseek-v4-flash', 'deepseek-chat', 'deepseek-reasoner'], keyUrl: 'https://platform.deepseek.com/api_keys' },
@@ -116,6 +128,7 @@ const LEGACY_BASE_URL_KEY = 'THREE_EDITOR_DEEPSEEK_BASE_URL'
 const DEFAULT_MODEL = import.meta.env.VITE_DEEPSEEK_MODEL?.trim() || 'deepseek-flash'
 const DEFAULT_BASE_URL = import.meta.env.VITE_DEEPSEEK_BASE_URL?.trim() || 'https://api.deepseek.com/v1'
 const provider = computed(() => AI_PROVIDERS.find(item => item.baseUrl === configForm.baseUrl.trim().replace(/\/$/, '')))
+const effortChoices = computed(() => reasoningChoices(configForm.baseUrl, configForm.model))
 const modelOptions = computed(() => provider.value?.models || [...new Set(AI_PROVIDERS.flatMap(item => item.models))])
 const sessionList = computed(() => [...sessions.value].sort((a, b) => b.updatedAt - a.updatedAt))
 const liveReasoningKey = computed(() => {
@@ -351,13 +364,45 @@ function remember() {
 
     if (!session) return
 
+    session.title = titleFromMessages(chat.messages.value, session.title)
     session.messages = cloneMessages(chat.messages.value)
-    session.title = titleFromMessages(session.messages, session.title)
     session.updatedAt = Date.now()
     saveAiSessions(activeId.value, sessions.value)
 }
 
+function exportSessions() {
+    const list = sessions.value.map(session => {
+        const source = session.id === activeId.value ? chat.messages.value : session.messages
+
+        return {
+            id: session.id,
+            title: session.title,
+            updatedAt: session.updatedAt,
+            messages: (source || []).map(message => ({
+                role: message.role,
+                parts: (message.parts || []).map(part => {
+                    if (part.type === 'file') return { type: 'text', text: '[图片]' }
+
+                    if (message.role === 'user' && part.type === 'text') return { ...part, text: visibleUserText(part.text) }
+
+                    return part
+                })
+            }))
+        }
+    }).filter(session => session.messages.some(message => message.parts?.length))
+
+    const link = document.createElement('a')
+
+    link.href = URL.createObjectURL(new Blob([JSON.stringify({ sessions: list }, null, 2)], { type: 'application/json' }))
+    link.download = 'ai-sessions.json'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+}
+
 function showSession(session) {
+    session.title = titleFromMessages(session.messages, session.title)
     chat.messages.value = cloneMessages(session.messages)
     expandedReasoning.value = new Set()
     openTools.value = new Set()
@@ -462,7 +507,94 @@ function sessionTime(value) {
 
 function toggleSessions() {
     showSettings.value = false
+    showSkills.value = false
     showSessions.value = !showSessions.value
+}
+
+function toggleSkills() {
+    showSettings.value = false
+    showSessions.value = false
+    showSkills.value = !showSkills.value
+}
+
+function pickSkill(id) {
+    if (!id) {
+        skillIds.value = []
+
+        return
+    }
+
+    skillIds.value = skillIds.value.includes(id) ? skillIds.value.filter(item => item !== id) : [...skillIds.value, id]
+}
+
+function readDropEntry(entry) {
+    if (!entry || entry.name === 'node_modules' || entry.name === '.git') return Promise.resolve([])
+
+    if (entry.isFile) return new Promise(resolve => entry.file(file => {
+        file.relativePath = String(entry.fullPath || file.name).replace(/^\//, '')
+        resolve([file])
+    }, () => resolve([])))
+
+    return new Promise(resolve => {
+        const reader = entry.createReader()
+        const batch = []
+        const finish = () => Promise.all(batch.map(readDropEntry)).then(groups => resolve(groups.flat()), () => resolve([]))
+        const pull = () => reader.readEntries(entries => {
+            if (!entries.length) {
+                finish()
+
+                return
+            }
+
+            batch.push(...entries)
+            pull()
+        }, finish)
+
+        pull()
+    })
+}
+
+async function filesFromDrop(event) {
+    const entries = [...event.dataTransfer?.items || []].map(item => item.webkitGetAsEntry?.()).filter(Boolean)
+
+    if (!entries.length) return [...event.dataTransfer?.files || []]
+
+    const groups = await Promise.all(entries.map(readDropEntry))
+
+    return groups.flat()
+}
+
+function skillDrag(event) {
+    return [...event.dataTransfer?.types || []].includes('Files')
+}
+
+function onSkillDrag(event) {
+    if (!skillDrag(event)) return
+
+    event.preventDefault()
+    skillOver.value = true
+}
+
+function onSkillLeave(event) {
+    if (event.currentTarget.contains(event.relatedTarget)) return
+
+    skillOver.value = false
+}
+
+async function onSkillDrop(event) {
+    skillOver.value = false
+
+    if (!skillDrag(event)) return
+
+    event.preventDefault()
+
+    const added = await addSkillFiles(await filesFromDrop(event))
+
+    if (added.length) {
+        showSettings.value = false
+        showSessions.value = false
+        showSkills.value = true
+    }
 }
 
 async function addImages(files) {
@@ -532,6 +664,19 @@ async function send() {
     await chat.sendMessage(files.length ? (text ? { text, files } : { files }) : { text })
 }
 
+function onSkill(event) {
+    const files = [...event.target.files || []]
+
+    event.target.value = ''
+
+    if (files.length) addSkillFiles(files)
+}
+
+function deleteSkill(id) {
+    removeSkill(id)
+    skillIds.value = skillIds.value.filter(item => item !== id)
+}
+
 async function stop() {
     await chat.stop()
 }
@@ -579,6 +724,16 @@ function loadConfig() {
     configForm.model = config.model || DEFAULT_MODEL
     configForm.apiKey = config.apiKey || ''
     configForm.baseUrl = config.baseUrl || DEFAULT_BASE_URL
+
+    try {
+        const effort = JSON.parse(localStorage.getItem(CONFIG_STORAGE_KEY) || '')?.effort
+
+        configForm.effort = reasoningChoices(configForm.baseUrl, configForm.model).includes(effort) ? effort : ''
+    }
+
+    catch {
+        configForm.effort = ''
+    }
 }
 
 function saveConfig() {
@@ -586,11 +741,15 @@ function saveConfig() {
     configForm.baseUrl = configForm.baseUrl.trim().replace(/\/$/, '') || DEFAULT_BASE_URL
 
     const apiKey = configForm.apiKey.trim()
+    const effort = reasoningChoices(configForm.baseUrl, configForm.model).includes(configForm.effort) ? configForm.effort : ''
+
+    configForm.effort = effort
 
     localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify({
         model: configForm.model,
         apiKey,
         baseUrl: configForm.baseUrl,
+        effort,
         keys: { ...readProviderKeys(), [configForm.baseUrl]: apiKey } // 每个服务地址各存一份 Key，切换服务时取回
     }))
 
@@ -639,6 +798,7 @@ function toggleSettings() {
 
     if (showSettings.value) {
         showSessions.value = false
+        showSkills.value = false
         loadConfig()
     }
 }
@@ -751,7 +911,7 @@ onBeforeUnmount(() => {
         @lostpointercapture="stopResize"
       ></button>
 
-      <section class="ai-chat" :aria-label="props.title">
+      <section class="ai-chat" :aria-label="props.title" @dragover="onSkillDrag" @dragleave="onSkillLeave" @drop="onSkillDrop">
         <header
           class="ai-chat-header"
           @pointerdown="startDrag"
@@ -762,6 +922,9 @@ onBeforeUnmount(() => {
         >
           <strong>AI 助手</strong>
           <div class="ai-header-actions">
+            <button type="button" class="ai-icon" :class="{ 'is-on': showSkills || pickedSkills.length }" title="技能" aria-label="技能" @click="toggleSkills">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5.5h10a1 1 0 0 1 1 1V19l-6-3.2L6 19V6.5a1 1 0 0 1 1-1Z" /></svg>
+            </button>
             <button type="button" class="ai-icon" :class="{ 'is-on': showSessions }" title="会话" aria-label="会话" @click="toggleSessions">
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="M12 8v4l2.5 1.5" /></svg>
             </button>
@@ -778,11 +941,39 @@ onBeforeUnmount(() => {
         </header>
 
         <div class="ai-chat-main">
+          <template v-if="showSkills">
+            <button type="button" class="ai-session-mask" aria-label="关闭技能" @click="showSkills = false"></button>
+            <aside class="ai-skills" :class="{ 'is-over': skillOver }" aria-label="技能列表">
+              <div class="ai-skills-bar">
+                <strong>技能</strong>
+                <span>拖拽上传</span>
+                <button type="button" @click="skillInput?.click()">上传</button>
+              </div>
+              <div class="ai-skill-list">
+                <button type="button" class="ai-skill" :class="{ 'is-active': !skillIds.length }" @click="pickSkill('')">
+                  <span class="ai-skill-main">
+                    <strong>自动调用</strong>
+                    <small>不选则自动匹配，点选可多选</small>
+                  </span>
+                </button>
+                <div v-for="skill in skills" :key="skill.id" class="ai-skill" :class="{ 'is-active': skillIds.includes(skill.id) }">
+                  <button type="button" class="ai-skill-main" @click="pickSkill(skill.id)">
+                    <strong>{{ skill.name }}</strong>
+                    <small>{{ skill.description || '无描述' }}</small>
+                  </button>
+                  <button type="button" class="ai-session-delete" @click="deleteSkill(skill.id)">删除</button>
+                </div>
+              </div>
+              <input ref="skillInput" type="file" accept=".md,text/markdown" multiple hidden @change="onSkill" />
+            </aside>
+          </template>
+
           <template v-if="showSessions">
             <button type="button" class="ai-session-mask" aria-label="关闭会话" @click="showSessions = false"></button>
             <aside class="ai-sessions" aria-label="会话列表">
               <div class="ai-sessions-bar">
                 <button type="button" @click="createSession">新会话</button>
+                <button type="button" @click="exportSessions">导出</button>
                 <button type="button" :disabled="isBusy || !painted.length" @click="clear">清空</button>
               </div>
               <div class="ai-session-list">
@@ -821,6 +1012,10 @@ onBeforeUnmount(() => {
               <el-select v-model="configForm.model" class="ai-model-select" filterable allow-create default-first-option placeholder="模型名称" aria-label="模型名称" popper-class="ai-model-popper" :tabindex="showSettings ? 0 : -1" @change="saveConfig">
                 <el-option v-for="modelName in modelOptions" :key="modelName" :label="modelName" :value="modelName" />
               </el-select>
+              <select v-if="effortChoices.length" v-model="configForm.effort" aria-label="推理强度" :tabindex="showSettings ? 0 : -1" @change="saveConfig">
+                <option value="">默认</option>
+                <option v-for="effort in effortChoices" :key="effort" :value="effort">{{ effort }}</option>
+              </select>
             </div>
           </div>
 
@@ -884,6 +1079,10 @@ onBeforeUnmount(() => {
             </div>
 
             <form class="ai-composer" aria-label="发送消息" @submit.prevent="send" @paste="onPaste">
+              <div v-if="pickedSkills.length" class="ai-skill-use">
+                <button type="button" @click="toggleSkills">{{ pickedSkills.map(skill => skill.name).join('、') }}</button>
+                <button type="button" aria-label="改为自动调用" @click="skillIds = []">×</button>
+              </div>
               <div v-if="images.length" class="ai-image-drafts">
                 <figure v-for="image in images" :key="image.id" class="ai-image-draft">
                   <img :src="image.url" alt="" />
@@ -1028,6 +1227,8 @@ onBeforeUnmount(() => {
 .ai-copy,
 .ai-latest,
 .ai-sessions button,
+.ai-skills button,
+.ai-skill-use button,
 .ai-reasoning-toggle,
 .ai-image-draft button {
   border: 0;
@@ -1394,6 +1595,108 @@ textarea::placeholder { color: #6f747c; }
   font-size: 11px;
   transform: translateX(-50%);
 }
+
+.ai-skills {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  width: 248px;
+  max-height: min(360px, calc(100% - 16px));
+  overflow: hidden;
+  border: 1px solid #2e2e2e;
+  border-radius: 12px;
+  background: #171717;
+  box-shadow: 0 16px 32px rgb(0 0 0 / 36%);
+}
+
+.ai-skills-bar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid #2e2e2e;
+}
+
+.ai-skills.is-over { border-color: var(--accent-color); }
+.ai-skills-bar strong { font-size: 12px; font-weight: 600; }
+.ai-skills-bar span { margin-left: auto; color: #6f747c; font-size: 11px; }
+.ai-skills.is-over .ai-skills-bar span { color: var(--accent-color); }
+.ai-skills-bar button { height: 26px; margin-left: 6px; padding: 0 8px; border-radius: 6px; color: var(--accent-color); font-size: 12px; }
+.ai-skills-bar button:hover { background: #262626; }
+
+.ai-skill-list { min-height: 0; overflow: auto; padding: 6px; }
+
+.ai-skill {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  margin-bottom: 4px;
+  border-radius: 8px;
+  text-align: left;
+}
+
+.ai-skill:hover { background: #222; }
+.ai-skill.is-active,
+.ai-skill.is-active:hover { background: #242424; box-shadow: inset 2px 0 0 var(--accent-color); }
+.ai-skills .ai-session-delete { color: var(--danger-color); }
+
+.ai-skill-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 7px 8px;
+  color: #e6e8eb;
+  text-align: left;
+}
+
+.ai-skill-main strong {
+  width: 100%;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-skill-main small {
+  width: 100%;
+  overflow: hidden;
+  color: #6f747c;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-skill-use {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 8px 2px;
+  padding: 2px 4px 2px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent-color) 40%, #2e2e2e);
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--accent-color) 12%, #1c1c1c);
+  color: var(--accent-color);
+  font-size: 12px;
+}
+
+.ai-skill-use button:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-skill-use button:last-child { width: 22px; height: 22px; border-radius: 50%; font-size: 14px; }
+.ai-skill-use button:last-child:hover { background: #262626; }
 
 .ai-composer {
   position: relative;
