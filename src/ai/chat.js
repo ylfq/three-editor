@@ -1,5 +1,6 @@
-import { onBeforeUnmount, shallowRef, watch } from 'vue'
-import { renderMarkdown, createEditorRuntime, createWorkspaceAdapter, useEditorChat as useSdkEditorChat } from '../editor-sdk'
+import { computed, onBeforeUnmount, shallowRef, watch } from 'vue'
+import { createAgentUIStream, isToolUIPart, ToolLoopAgent } from 'ai'
+import { renderMarkdown, createEditorAgent, createEditorRuntime, createWorkspaceAdapter, getBrowserChatConfig, useEditorChat as useSdkEditorChat } from '../editor-sdk'
 import { prepareSkillMessages, visibleUserText } from './skills'
 import { useEditorStore } from '../store'
 
@@ -42,37 +43,41 @@ function readAiEffort() {
     }
 }
 
-function reasoningPatch(url, model, effort) {
-    if (!reasoningChoices(url, model).includes(effort)) return null
-
-    return { reasoning_effort: effort }
+function chatError(error) {
+    const { statusCode, name, message } = error?.lastError || error || {}
+    const code = statusCode >= 400 ? `AI 服务返回 ${statusCode}，` : ''
+    if (/reasoning_effort/i.test(message)) return code + '请将推理强度改为默认后重试。'
+    if (statusCode === 413 || /context[ _]length|too many tokens/i.test(message)) return code + '上下文过长，请减少技能或新建会话。'
+    if (name === 'AI_JSONParseError' || name === 'AI_TypeValidationError') return '流式响应格式异常，回复中断。'
+    return code ? code + '请检查配置或稍后重试。' : '回复中断，请检查连接后发送“继续”。'
 }
 
-if (!globalThis.__editorAiOriginalFetch) globalThis.__editorAiOriginalFetch = globalThis.fetch.bind(globalThis)
+const pendingTool = part => part.state === 'input-streaming' || part.state === 'input-available'
+const canRunTools = reason => reason === 'stop' || reason === 'tool-calls'
 
-const fetch = globalThis.__editorAiOriginalFetch
+function hasStepContent(part) {
+    if (part.type === 'text') return Boolean(part.text?.trim())
+    return isToolUIPart(part) || part.type === 'file' || part.type === 'custom'
+}
 
-globalThis.fetch = (input, init) => {
-    const url = typeof input === 'string' ? input : input?.url || ''
-    let next = init
+/* 只过滤发往模型的历史，保留已执行的工具。 */
+function chatHistory(message) {
+    if (message.role !== 'assistant') return message
 
-    if (url.includes('/chat/completions') && typeof init?.body === 'string') {
-        try {
-            const body = JSON.parse(init.body)
-            const effort = readAiEffort()
-
-            if (body?.messages) {
-                const messages = prepareSkillMessages(body.messages)
-                const patch = effort ? reasoningPatch(url, body.model, effort) : null
-
-                if (patch || messages !== body.messages) next = { ...init, body: JSON.stringify({ ...body, messages, ...patch }) }
-            }
+    const steps = [[]]
+    for (const part of message.parts || []) {
+        if (pendingTool(part)) continue
+        if (part.state === 'output-error') {
+            const input = part.input ?? part.rawInput
+            if (!input || typeof input !== 'object' || Array.isArray(input)) continue
         }
-
-        catch { /* 非 JSON 请求保持原样 */ }
+        if (part.type === 'step-start') steps.push([])
+        steps.at(-1).push(part)
     }
 
-    return fetch.call(globalThis, input, next)
+    // SDK 会把每一步单独转成助手消息，剔除工具后可能只剩推理内容。
+    const parts = steps.filter(step => step.some(hasStepContent)).flat()
+    return parts.length ? { ...message, parts } : []
 }
 
 /* 会话 */
@@ -142,6 +147,12 @@ export function saveAiSessions(activeId, sessions) {
 }
 
 function plainParts(message) {
+    if (message?.metadata?.notice) {
+        const { notice, ...metadata } = message.metadata
+
+        message = { ...message, metadata: Object.keys(metadata).length ? metadata : undefined }
+    }
+
     if (message?.role !== 'user' || !Array.isArray(message.parts)) return message
 
     return {
@@ -244,7 +255,8 @@ const TOOL_STATUS = {
     'input-streaming': '准备参数',
     'input-available': '等待执行',
     'output-available': '已完成',
-    'output-error': '执行失败'
+    'output-error': '执行失败',
+    'output-denied': '已拒绝'
 }
 
 function markdown(text) {
@@ -261,8 +273,8 @@ function signOf(message) {
     return (message?.parts || []).map(part => `${part.type}:${part.text?.length || 0}:${part.url?.length || 0}:${part.state || ''}`).join('|')
 }
 
-function toolPart(part, index, prev) {
-    const status = TOOL_STATUS[part.state] || part.state || '处理中'
+function toolPart(part, index, prev, live) {
+    const status = !live && pendingTool(part) ? '已中断' : TOOL_STATUS[part.state] || part.state || '处理中'
     const key = String(index)
     const cached = prev?.parts.find(item => item.key === key && item.type === part.type && item.status === status)
 
@@ -300,7 +312,7 @@ function buildPainted(message, live, sign, prev) {
             return
         }
 
-        if (typeof part.type === 'string' && part.type.startsWith('tool-')) parts.push(toolPart(part, index, prev))
+        if (typeof part.type === 'string' && part.type.startsWith('tool-')) parts.push(toolPart(part, index, prev, live))
     })
 
     return { id: message.id, role: message.role, sign, done: !live, parts }
@@ -355,10 +367,61 @@ export function usePaintedMessages(messages, busy) {
     return painted
 }
 
-/* 聊天交给 SDK：工具循环在浏览器里跑，这里只保留流式节流 */
-
+/* 技能、推理设置和错误状态限定在当轮对话内。 */
 export function useEditorChat(runtime, options = {}) {
-    return useSdkEditorChat(runtime, { throttle: 32, ...options })
+    if (options.transport || options.languageModel) return useSdkEditorChat(runtime, { throttle: 32, ...options })
+    const { onToolCall, ...config } = options
+    const { settings } = createEditorAgent(runtime, config)
+
+    function sendMessages({ messages, abortSignal }) {
+        const { baseUrl, model } = getBrowserChatConfig(config)
+        const effort = readAiEffort()
+        const stop = new AbortController()
+        let failed = false
+        const agent = new ToolLoopAgent({
+            ...settings,
+            reasoning: reasoningChoices(baseUrl, model).includes(effort) ? effort : undefined,
+            prepareCall: call => settings.prepareCall({ ...call, prompt: prepareSkillMessages(call.prompt) }),
+            // 界面可能仍在处理之前的片段，收到错误就先阻止后续工具和请求。
+            onError: () => { failed = true },
+            toolApproval: () => failed ? 'denied' : undefined,
+            stopWhen: [settings.stopWhen, ({ steps }) => failed || !canRunTools(steps.at(-1).finishReason)],
+            async onToolExecutionEnd(event) {
+                await settings.onToolExecutionEnd?.(event)
+                await onToolCall?.({ toolCall: event.toolCall })
+            }
+        })
+        return createAgentUIStream({
+            agent,
+            abortSignal: AbortSignal.any([abortSignal, stop.signal]),
+            uiMessages: messages.flatMap(chatHistory),
+            sendReasoning: config.sendReasoning,
+            redactToolErrors: false,
+            onError(error) {
+                stop.abort()
+                return chatError(error)
+            },
+            messageMetadata({ part }) {
+                if (part.type !== 'finish') return
+                if (part.finishReason === 'length') return { notice: '回复已达到长度上限，可以发送“继续”。' }
+                if (part.finishReason === 'content-filter') return { notice: '回复被服务端过滤。' }
+                if (part.rawFinishReason === 'error') return { notice: '服务端中断了回复，请稍后重试。' }
+                if (part.stoppedBy === 'stop-condition' && !failed && canRunTools(part.finishReason)) return { notice: '已达到工具调用步数上限，可以发送“继续”。' }
+            }
+        })
+    }
+
+    const transport = { sendMessages, reconnectToStream: async () => null }
+    const chat = useSdkEditorChat(runtime, { throttle: 32, ...config, transport })
+    const error = computed(() => {
+        const failure = chat.error.value
+        if (failure) return failure.name === 'Error' ? failure : new Error(chatError(failure))
+
+        const notice = chat.messages.value.at(-1)?.metadata?.notice
+        if (notice) return new Error(notice)
+    })
+
+    return { ...chat, error }
 }
 
 /* 接到编辑器，源码走 store 里的同一份数组 */

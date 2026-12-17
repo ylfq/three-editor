@@ -5,6 +5,8 @@ import { ref } from 'vue'
 const KEY = 'THREE_EDITOR_AI_SKILLS'
 const ID_KEY = 'THREE_EDITOR_AI_SKILL'
 const MARK = '\n---\n【用户】\n'
+const PICKED_LEAD = '本次只按下面这些技能执行。'
+const AUTO_LEAD = '任务与技能描述匹配时，按对应技能正文执行。'
 
 function firstLine(text) {
     return String(text || '').split('\n').map(line => line.trim()).find(line => line && !line.startsWith('#'))?.slice(0, 80) || ''
@@ -157,7 +159,7 @@ export function skillPrompt(ids) {
 
     if (!list.length) return ''
 
-    const lead = picked.length ? '本次只按下面这些技能执行。' : '任务与技能描述匹配时，按对应技能正文执行。'
+    const lead = picked.length ? PICKED_LEAD : AUTO_LEAD
 
     return [lead, ...list.map(skill => `## ${skill.name}\n${skill.description}\n${skill.content}`)].join('\n\n')
 }
@@ -172,7 +174,10 @@ function withSkill(text, ids) {
 
 export function visibleUserText(text) {
     const source = String(text || '')
-    const at = source.lastIndexOf(MARK)
+
+    if (!source.startsWith(PICKED_LEAD) && !source.startsWith(AUTO_LEAD)) return source
+
+    const at = source.indexOf(MARK)
 
     return at >= 0 ? source.slice(at + MARK.length) : source
 }
