@@ -1,4 +1,4 @@
-﻿# 🍃Three.js - Ai - 3D可视化 - 编辑器🍁
+# 🍃Three.js - Ai - 3D可视化 - 编辑器🍁
 
 - 国内首款开源 - Ai数字孪生3D编辑器 - 全面拥抱Ai
 
@@ -8,9 +8,19 @@
 
 - 企业合作 北京优悦幻光科技有限公司 官网：https://ciyuan3d.com | https://threehub.cn
 
-    🐧QQ        |  微信      |
-    :------------:|:---------:|
-    2586300277 | z2586300277  | 
+<table>
+  <tr>
+    <th>微信群</th>
+    <th>联系</th>
+  </tr>
+  <tr>
+    <td rowspan="2" align="center" valign="middle"><img src="https://z2586300277.github.io/3d-file-server/images/yy.jpg" height="140px" /></td>
+    <td>👋微信： z2586300277</td>
+  </tr>
+  <tr>
+    <td>🐧QQ：2586300277</td>
+  </tr>
+</table>
 
 - 开源案例 https://github.com/z2586300277/three-cesium-examples 2000 Star 
 
