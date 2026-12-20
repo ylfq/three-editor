@@ -921,6 +921,7 @@ onBeforeUnmount(() => {
           @lostpointercapture="stopDrag"
         >
           <strong>AI 助手</strong>
+          <img class="visitor-badge" src="https://visitor-badge.laobi.icu/badge?page_id=ai_three_editor" alt="visitor badge" />
           <div class="ai-header-actions">
             <button type="button" class="ai-icon" :class="{ 'is-on': showSkills || pickedSkills.length }" title="技能" aria-label="技能" @click="toggleSkills">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5.5h10a1 1 0 0 1 1 1V19l-6-3.2L6 19V6.5a1 1 0 0 1 1-1Z" /></svg>
@@ -1218,6 +1219,15 @@ onBeforeUnmount(() => {
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.2px;
+}
+
+.ai-chat-header .visitor-badge {
+  height: 18px;
+  margin-right: auto;
+  margin-left: 8px;
+  border-radius: 3px;
+  pointer-events: none;
+  user-select: none;
 }
 
 .ai-header-actions { display: flex; align-items: center; }
