@@ -5,7 +5,7 @@
       @open-panel="() => threeEditor.openEditorPanel()" @clear-cache="clearCache().catch(() => ElMessage.error('清除失败'))" />
 
     <!-- 左侧：资源分类与列表 -->
-    <LeftPanel :assets="assets" @open-scene="openScene" @remove-scene="removeScene"
+    <LeftPanel :class="{ 'is-open': mobilePanel === '资源' }" :assets="assets" @open-scene="openScene" @remove-scene="removeScene"
       @drag-item="draggedAsset = $event" />
 
     <!-- 中间：三维画布 -->
@@ -21,9 +21,15 @@
     <StatusBar :three-editor="editorRef" />
 
     <!-- 右侧：场景、设置、动画、事件与脚本 -->
-    <RightPanel ref="rightPanel" :environments="assets.environments" :source-code="SOURCE_CODE"
+    <RightPanel ref="rightPanel" :class="{ 'is-open': mobilePanel === '属性' }" :environments="assets.environments" :source-code="SOURCE_CODE"
       :three-editor="editorRef" @drop="dropAsset" />
 
+    <el-button-group class="mobile-panels" size="large">
+      <el-button v-for="name in ['资源', '属性']" :key="name" :aria-pressed="mobilePanel === name"
+        :type="mobilePanel === name ? 'primary' : 'default'" @click="mobilePanel = mobilePanel === name ? '' : name">
+        {{ name }}
+      </el-button>
+    </el-button-group>
     <AiPanel v-if="editorRef" @change="rightPanel?.syncSettings(), viewportBar?.sync()" />
     <CodePage v-if="codeTarget" />
   </div>
@@ -51,7 +57,6 @@ import CodePage, { codeTarget } from './code.vue'
 
 defineOptions({
   async beforeRouteEnter({ query: { sceneId } }) {
-    console.log('beforeRouteEnter', sceneId)
     if (!sceneId) return
     const scene = await api.getScene(sceneId).catch(() => null)
     if (scene?.online) localStorage.setItem('EDITOR_CONFIG', JSON.stringify(scene))
@@ -60,6 +65,7 @@ defineOptions({
 })
 
 const viewportDom = ref(null)
+const mobilePanel = ref('')
 const sceneName = ref('未命名')
 const viewportBar = ref(null)
 const rightPanel = ref(null)
@@ -355,5 +361,51 @@ onUnmounted(() => {
   .editor-layout {
     grid-template-columns: minmax(160px, 220px) minmax(160px, 1fr) minmax(180px, 240px);
   }
+}
+
+.mobile-panels { display: none; }
+
+@media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
+  .editor-layout {
+    grid-template: "header" 48px "viewport" minmax(0, 1fr) / 100%;
+  }
+
+  .mobile-panels {
+    display: flex;
+    grid-area: viewport;
+    place-self: end start;
+    margin: 12px 16px;
+    z-index: 3;
+  }
+  :deep(.ai-dock-trigger) { right: 16px !important; bottom: 8px !important; }
+  :deep(.ai-dock-window) { max-width: calc(100vw - 16px); }
+
+  .editor-assets, .editor-inspector {
+    grid-area: viewport;
+    width: min(300px, 90vw);
+    margin-bottom: 64px;
+    z-index: 3;
+
+    &:not(.is-open) { display: none; }
+  }
+  .editor-inspector { justify-self: end; }
+
+  .editor-header {
+    padding: 0 6px;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .editor-header :deep(button) { padding: 0 7px; }
+  .editor-header :deep(:is(.header-brand, .header-rule, .scene-name, .el-icon)),
+  .editor-layout:has(> .is-open) .viewport-bar,
+  :deep(.visitor-badge),
+  :deep(.bar-tool .bar-icon),
+  :deep(.status-bar),
+  :global(body:has(.editor-layout) .footer-links) { display: none; }
+}
+
+@media (max-width: 319px) {
+  .editor-header :deep(button),
+  :deep(.bar-tool) { padding: 0 4px; }
 }
 </style>
