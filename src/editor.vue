@@ -49,6 +49,16 @@ import { createWithInitParameters } from './editor/properties'
 import AiPanel from './ai/AiPanel.vue'
 import CodePage, { codeTarget } from './code.vue'
 
+defineOptions({
+  async beforeRouteEnter({ query: { sceneId } }) {
+    console.log('beforeRouteEnter', sceneId)
+    if (!sceneId) return
+    const scene = await api.getScene(sceneId).catch(() => null)
+    if (scene?.online) localStorage.setItem('EDITOR_CONFIG', JSON.stringify(scene))
+    else ElMessage.error('云端场景不存在或加载失败')
+  }
+})
+
 const viewportDom = ref(null)
 const sceneName = ref('未命名')
 const viewportBar = ref(null)
