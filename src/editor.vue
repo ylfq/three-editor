@@ -365,9 +365,10 @@ onUnmounted(() => {
 
 .mobile-panels { display: none; }
 
-@media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
+@media (max-width: 720px), (pointer: coarse) {
   .editor-layout {
     grid-template: "header" 48px "viewport" minmax(0, 1fr) / 100%;
+    @supports not (height: 100dvh) { height: calc(100% - 28px); } // 旧浏览器为页脚留位
   }
 
   .mobile-panels {
